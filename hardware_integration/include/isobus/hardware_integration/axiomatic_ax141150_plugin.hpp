@@ -98,7 +98,8 @@ namespace isobus
 		static constexpr std::uint32_t DEFAULT_CONFIGURATION_TIMEOUT_MS = 500; ///< How long open() waits for each configuration acknowledgement
 
 		/// @brief Constructor for the AX141150 driver
-		/// @param[in] portOrAddress A serial port (`/dev/rfcomm0`, `COM5`, ...) or, on Linux, a Bluetooth address (`00:11:22:33:44:55`)
+		/// @param[in] portOrAddress A serial port (`/dev/rfcomm0`, `COM5`, ...), on Linux a Bluetooth address (`00:11:22:33:44:55`),
+		/// or outside Windows `fd:N` for an already connected file descriptor N, which the driver duplicates and never closes
 		/// @param[in] mode The operating mode to put the converter in when the driver opens
 		/// @param[in] pin The 6 digit configuration PIN of the converter, used to enter configuration mode
 		explicit AX141150Plugin(const std::string &portOrAddress, Mode mode = Mode::Bridge, const std::string &pin = DEFAULT_PIN);
