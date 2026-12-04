@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
@@ -695,7 +696,20 @@ namespace isobus
 #else
 		{
 			LOCK_GUARD(Mutex, connectionMutex);
-			fileDescriptor = ::open(portOrAddress.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+			if (0 == portOrAddress.compare(0, 3, "fd:"))
+			{
+				// A descriptor the host app already connected, like the Android one bridged from a Java BluetoothSocket.
+				// Duplicated so close() and a later open() leave the caller's descriptor alone.
+				const char *number = portOrAddress.c_str() + 3;
+				char *end = nullptr;
+				const long inheritedDescriptor = std::strtol(number, &end, 10);
+				errno = EBADF;
+				fileDescriptor = (('\0' == *end) && (end != number)) ? fcntl(static_cast<int>(inheritedDescriptor), F_DUPFD_CLOEXEC, 0) : -1;
+			}
+			else
+			{
+				fileDescriptor = ::open(portOrAddress.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+			}
 		}
 		if (-1 == fileDescriptor)
 		{
