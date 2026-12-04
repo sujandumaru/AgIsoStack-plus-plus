@@ -58,7 +58,9 @@ namespace isobus
 	constexpr std::uint32_t CRC32_INITIAL_VALUE = 0xFFFFFFFF; ///< The zlib CRC32 initial value
 	constexpr std::uint32_t CRC32_POLYNOMIAL = 0xEDB88320; ///< The reflected zlib CRC32 polynomial
 	constexpr std::uint32_t RECEIVE_TIMEOUT_MS = 100; ///< How long one read waits for data
+#ifdef _WIN32
 	constexpr std::uint32_t WRITE_TIMEOUT_MS = 1000; ///< How long one write may block on Windows
+#endif
 	constexpr std::uint32_t ACKNOWLEDGEMENT_POLL_INTERVAL_MS = 50; ///< How long one read waits while waiting for a configuration acknowledgement
 	constexpr std::size_t BLUETOOTH_ADDRESS_LENGTH = 6; ///< Bytes in a Bluetooth address
 	constexpr std::size_t BLUETOOTH_ADDRESS_TEXT_STRIDE = 3; ///< Two hex digits and a colon per byte in the text form
