@@ -47,15 +47,6 @@ namespace isobus
 		                             TransmitCompleteCallback sessionCompleteCallback,
 		                             void *parentPointer);
 
-		/// @brief The move constructor
-		/// @param[in] other The object to move
-		TransportProtocolSessionBase(TransportProtocolSessionBase &&other) = default;
-
-		/// @brief The move assignment operator
-		/// @param[in] other The object to move
-		/// @return A reference to the moved object
-		TransportProtocolSessionBase &operator=(TransportProtocolSessionBase &&other) = default;
-
 		/// @brief The destructor for a session
 		virtual ~TransportProtocolSessionBase() = default;
 
