@@ -427,7 +427,7 @@ namespace isobus
 				std::uint8_t messageLength = message.get_uint8_at(1);
 				if (messageLength > MAX_PROTOCOL_MESSAGE_LENGTH)
 				{
-					LOG_WARNING("[FP]: Ignoring possible new FP session with advertised length > 233.");
+					LOG_WARNING("[FP]: Ignoring possible new FP session with advertised length > 223.");
 					return;
 				}
 				else if (messageLength <= CAN_DATA_LENGTH)
