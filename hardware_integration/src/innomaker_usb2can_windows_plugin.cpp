@@ -12,6 +12,7 @@
 //================================================================================================
 
 #include "isobus/hardware_integration/innomaker_usb2can_windows_plugin.hpp"
+#include "isobus/isobus/can_constants.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 #include "isobus/utility/to_string.hpp"
 
@@ -325,7 +326,8 @@ namespace isobus
 			return false;
 		}
 
-		canFrame.dataLength = frame.can_dlc;
+		// Classical CAN allows a length code of 9 to 15 on the bus, which means 8 data bytes
+		canFrame.dataLength = (frame.can_dlc > CAN_DATA_LENGTH) ? CAN_DATA_LENGTH : frame.can_dlc;
 		canFrame.isExtendedFrame = frame.can_id & CAN_EFF_FLAG;
 		if (canFrame.isExtendedFrame)
 		{

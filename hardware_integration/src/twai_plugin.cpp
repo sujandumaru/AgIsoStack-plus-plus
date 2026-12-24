@@ -97,13 +97,11 @@ namespace isobus
 			{
 				canFrame.identifier = message.identifier;
 				canFrame.isExtendedFrame = message.extd;
-				canFrame.dataLength = message.data_length_code;
-				if (isobus::CAN_DATA_LENGTH >= canFrame.dataLength)
-				{
-					memset(canFrame.data, 0, sizeof(canFrame.data));
-					memcpy(canFrame.data, message.data, canFrame.dataLength);
-					retVal = true;
-				}
+				// Classical CAN allows a length code of 9 to 15 on the bus, which means 8 data bytes
+				canFrame.dataLength = std::min(message.data_length_code, CAN_DATA_LENGTH);
+				memset(canFrame.data, 0, sizeof(canFrame.data));
+				memcpy(canFrame.data, message.data, canFrame.dataLength);
+				retVal = true;
 			}
 		}
 		else if (ESP_ERR_TIMEOUT != error)

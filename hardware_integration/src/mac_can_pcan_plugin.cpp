@@ -9,6 +9,7 @@
 //================================================================================================
 
 #include "isobus/hardware_integration/mac_can_pcan_plugin.hpp"
+#include "isobus/isobus/can_constants.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 
 #include <sstream>
@@ -89,8 +90,9 @@ namespace isobus
 
 		if (PCAN_ERROR_OK == result)
 		{
-			canFrame.dataLength = CANMsg.LEN;
-			memcpy(canFrame.data, CANMsg.DATA, CANMsg.LEN);
+			// Classical CAN allows a length code of 9 to 15 on the bus, which means 8 data bytes
+			canFrame.dataLength = (CANMsg.LEN > CAN_DATA_LENGTH) ? CAN_DATA_LENGTH : CANMsg.LEN;
+			memcpy(canFrame.data, CANMsg.DATA, canFrame.dataLength);
 			canFrame.identifier = CANMsg.ID;
 			canFrame.isExtendedFrame = (PCAN_MESSAGE_EXTENDED == CANMsg.MSGTYPE);
 			canFrame.timestamp_us = (CANTimeStamp.millis * 1000) + CANTimeStamp.micros;
