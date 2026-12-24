@@ -608,6 +608,97 @@ TEST(HARDWARE_INTERFACE_TESTS, AnotherThreadCanKeepSendingWhileTheInterfaceStops
 	sender.join();
 	EXPECT_LT(0U, acceptedFrames);
 }
+
+/// @brief A driver that holds up one thread in its validity check, which is between finding the channel and queuing the frame
+class HoldingPlugin : public StreamingPlugin
+{
+public:
+	bool get_is_valid() const override
+	{
+		const bool retVal = StreamingPlugin::get_is_valid();
+		if (std::this_thread::get_id() == threadToHold)
+		{
+			isHolding = true;
+			wait_for(released);
+		}
+		return retVal;
+	}
+
+	/// @brief Waits until a flag is set, or a deadline passed
+	/// @param[in] flag The flag to wait for
+	/// @returns `true` if the flag is set, otherwise `false`
+	static bool wait_for(const std::atomic_bool &flag)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (!flag && (std::chrono::steady_clock::now() < deadline))
+		{
+			std::this_thread::yield();
+		}
+		return flag;
+	}
+
+	std::atomic<std::thread::id> threadToHold = { std::thread::id() };
+	std::atomic_bool released = { false };
+	mutable std::atomic_bool isHolding = { false };
+};
+
+TEST(HARDWARE_INTERFACE_TESTS, ChannelCanBeRemovedWhileAnotherThreadIsSendingOnIt)
+{
+	auto device = std::make_shared<HoldingPlugin>();
+	CANHardwareInterface::set_number_of_can_channels(1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, device);
+	CANHardwareInterface::start(false);
+
+	std::thread sender([&device]() {
+		device->threadToHold = std::this_thread::get_id();
+		send_can_message_frame_to_hardware(CANMessageFrame());
+	});
+	EXPECT_TRUE(HoldingPlugin::wait_for(device->isHolding));
+
+	CANHardwareInterface::stop();
+	EXPECT_TRUE(CANHardwareInterface::set_number_of_can_channels(0));
+
+	// The sender now queues its frame on the channel that is gone
+	device->released = true;
+	sender.join();
+	EXPECT_FALSE(send_can_message_frame_to_hardware(CANMessageFrame()));
+}
+
+TEST(HARDWARE_INTERFACE_TESTS, AnotherThreadCanLookUpADriverWhileTheChannelsChange)
+{
+	constexpr std::uint32_t CHANGE_COUNT = 300;
+
+	CANHardwareInterface::set_number_of_can_channels(1);
+
+	std::atomic_bool keepReading = { true };
+	std::atomic<std::uint32_t> driversFound = { 0 };
+	std::thread reader([&keepReading, &driversFound]() {
+		while (keepReading)
+		{
+			const std::uint8_t lastChannel = CANHardwareInterface::get_number_of_can_channels() - 1;
+			const auto driver = CANHardwareInterface::get_assigned_can_channel_frame_handler(lastChannel);
+			driversFound += ((nullptr != driver) && ("Streaming" == driver->get_name())) ? 1 : 0;
+		}
+	});
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	for (std::uint32_t i = 0; (i < CHANGE_COUNT) && (std::chrono::steady_clock::now() < deadline); i++)
+	{
+		const std::uint32_t foundBeforeAssigning = driversFound;
+		CANHardwareInterface::set_number_of_can_channels(2);
+		CANHardwareInterface::assign_can_channel_frame_handler(1, std::make_shared<StreamingPlugin>());
+		while ((foundBeforeAssigning == driversFound) && (std::chrono::steady_clock::now() < deadline))
+		{
+			std::this_thread::yield();
+		}
+		EXPECT_TRUE(CANHardwareInterface::unassign_can_channel_frame_handler(1)) << "change " << i;
+		CANHardwareInterface::set_number_of_can_channels(1);
+	}
+
+	keepReading = false;
+	reader.join();
+	EXPECT_LT(0U, driversFound);
+}
 #endif
 
 TEST(HARDWARE_INTERFACE_TESTS, OneDriverCannotBeAssignedToTwoChannels)

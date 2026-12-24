@@ -33,9 +33,9 @@ namespace isobus
 	EventDispatcher<const CANMessageFrame &> CANHardwareInterface::frameTransmittedEventDispatcher;
 	EventDispatcher<> CANHardwareInterface::periodicUpdateEventDispatcher;
 
-	std::vector<std::unique_ptr<CANHardwareInterface::CANHardware>> CANHardwareInterface::hardwareChannels;
+	std::vector<std::shared_ptr<CANHardwareInterface::CANHardware>> CANHardwareInterface::hardwareChannels;
 	Mutex CANHardwareInterface::hardwareChannelsMutex;
-	Mutex CANHardwareInterface::frameHandlerMutex;
+	Mutex CANHardwareInterface::channelAccessMutex;
 	Mutex CANHardwareInterface::updateMutex;
 	std::atomic_bool CANHardwareInterface::started = { false };
 	std::atomic_bool CANHardwareInterface::transmitBeforeStartLogged = { false };
@@ -79,7 +79,8 @@ namespace isobus
 		if (nullptr != frameHandler)
 		{
 			frameHandler->close();
-			LOCK_GUARD(Mutex, frameHandlerMutex);
+			const auto closedHandler = frameHandler; // Destroys the driver after the lock is released
+			LOCK_GUARD(Mutex, channelAccessMutex);
 			frameHandler = nullptr;
 		}
 		messagesToBeTransmittedQueue.clear();
@@ -188,6 +189,8 @@ namespace isobus
 			return false;
 		}
 
+		const auto previousChannels = hardwareChannels; // Destroys removed channels after the lock is released
+		LOCK_GUARD(Mutex, channelAccessMutex);
 		while (value > static_cast<std::uint8_t>(hardwareChannels.size()))
 		{
 			hardwareChannels.emplace_back(new CANHardware(queueCapacity));
@@ -224,19 +227,20 @@ namespace isobus
 		}
 
 		// Each channel opens and closes its handler independently, so two channels sharing one would tear down hardware underneath each other
-		if ((nullptr != driver) && std::any_of(hardwareChannels.begin(), hardwareChannels.end(), [&driver](const std::unique_ptr<CANHardware> &channel) { return driver == channel->frameHandler; }))
+		if ((nullptr != driver) && std::any_of(hardwareChannels.begin(), hardwareChannels.end(), [&driver](const std::shared_ptr<CANHardware> &channel) { return driver == channel->frameHandler; }))
 		{
 			LOG_ERROR("[HardwareInterface] Unable to set frame handler at channel " + to_string(static_cast<int>(channelIndex)) + ", because that driver is already assigned to another channel.");
 			return false;
 		}
 
-		LOCK_GUARD(Mutex, frameHandlerMutex);
+		LOCK_GUARD(Mutex, channelAccessMutex);
 		hardwareChannels[channelIndex]->frameHandler = driver;
 		return true;
 	}
 
 	std::uint8_t CANHardwareInterface::get_number_of_can_channels()
 	{
+		LOCK_GUARD(Mutex, channelAccessMutex);
 		return static_cast<std::uint8_t>(hardwareChannels.size() & std::numeric_limits<std::uint8_t>::max());
 	}
 
@@ -263,7 +267,8 @@ namespace isobus
 			return false;
 		}
 
-		LOCK_GUARD(Mutex, frameHandlerMutex);
+		const auto unassignedHandler = hardwareChannels[channelIndex]->frameHandler; // Destroys the driver after the lock is released
+		LOCK_GUARD(Mutex, channelAccessMutex);
 		hardwareChannels[channelIndex]->frameHandler = nullptr;
 		return true;
 	}
@@ -272,6 +277,7 @@ namespace isobus
 	{
 		std::shared_ptr<CANHardwarePlugin> retVal;
 
+		LOCK_GUARD(Mutex, channelAccessMutex);
 		if (channelIndex < static_cast<std::uint8_t>(hardwareChannels.size()))
 		{
 			retVal = hardwareChannels.at(channelIndex)->frameHandler;
@@ -334,7 +340,7 @@ namespace isobus
 		started = false;
 
 		LOCK_GUARD(Mutex, hardwareChannelsMutex);
-		std::for_each(hardwareChannels.begin(), hardwareChannels.end(), [](const std::unique_ptr<CANHardware> &channel) {
+		std::for_each(hardwareChannels.begin(), hardwareChannels.end(), [](const std::shared_ptr<CANHardware> &channel) {
 			channel->stop();
 		});
 		return true;
@@ -358,19 +364,25 @@ namespace isobus
 			return false;
 		}
 
-		if (frame.channel >= static_cast<std::uint8_t>(hardwareChannels.size()))
-		{
-			LOG_ERROR("[HardwareInterface] Cannot transmit message on channel " + to_string(frame.channel) +
-			          ", because there are only " + to_string(hardwareChannels.size()) + " channels set.");
-			return false;
-		}
-
-		const std::unique_ptr<CANHardware> &channel = hardwareChannels[frame.channel];
+		std::size_t numberOfChannels = 0;
+		std::shared_ptr<CANHardware> channel;
 		std::shared_ptr<CANHardwarePlugin> frameHandler;
 		{
-			// stop() on another thread may release the driver at any moment, so keep it alive with a copy
-			LOCK_GUARD(Mutex, frameHandlerMutex);
-			frameHandler = channel->frameHandler;
+			// Another thread may stop the interface and remove the channel at any moment, so keep both alive with a copy
+			LOCK_GUARD(Mutex, channelAccessMutex);
+			numberOfChannels = hardwareChannels.size();
+			if (frame.channel < numberOfChannels)
+			{
+				channel = hardwareChannels[frame.channel];
+				frameHandler = channel->frameHandler;
+			}
+		}
+
+		if (nullptr == channel)
+		{
+			LOG_ERROR("[HardwareInterface] Cannot transmit message on channel " + to_string(frame.channel) +
+			          ", because there are only " + to_string(numberOfChannels) + " channels set.");
+			return false;
 		}
 
 		if (nullptr == frameHandler)

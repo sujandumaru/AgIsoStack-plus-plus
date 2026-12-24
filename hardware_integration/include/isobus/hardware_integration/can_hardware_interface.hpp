@@ -206,9 +206,9 @@ namespace isobus
 		static EventDispatcher<const CANMessageFrame &> frameTransmittedEventDispatcher; ///< The event dispatcher for when a CAN message has been transmitted via hardware
 		static EventDispatcher<> periodicUpdateEventDispatcher; ///< The event dispatcher for when a periodic update is called
 
-		static std::vector<std::unique_ptr<CANHardware>> hardwareChannels; ///< A list of all CAN channel's metadata
+		static std::vector<std::shared_ptr<CANHardware>> hardwareChannels; ///< A list of all CAN channel's metadata
 		static Mutex hardwareChannelsMutex; ///< Mutex to protect `hardwareChannels`
-		static Mutex frameHandlerMutex; ///< Mutex to protect every `frameHandler` from a sender on another thread, which must not wait for a slow driver. Taken after `hardwareChannelsMutex`
+		static Mutex channelAccessMutex; ///< Also held to change `hardwareChannels` or a `frameHandler`, so that senders can copy them without waiting for a slow driver. Taken after `hardwareChannelsMutex`
 		static Mutex updateMutex; ///< A mutex for the main thread
 		static std::atomic_bool started; ///< Stores if the threads have been started
 		static std::atomic_bool transmitBeforeStartLogged; ///< Stores if a transmit before start() was logged since the last start, so it is logged once
