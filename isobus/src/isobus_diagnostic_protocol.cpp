@@ -97,7 +97,10 @@ namespace isobus
 		bool retVal = false;
 		if (!initialized)
 		{
-			initialized = true;
+			{
+				LOCK_GUARD(Mutex, requestMutex);
+				initialized = true;
+			}
 			CANNetworkManager::CANNetwork.add_protocol_parameter_group_number_callback(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22), process_message, this);
 			CANNetworkManager::CANNetwork.add_protocol_parameter_group_number_callback(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage13), process_message, this);
 			CANNetworkManager::CANNetwork.add_global_parameter_group_number_callback(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage13), process_message, this);
@@ -136,7 +139,11 @@ namespace isobus
 	{
 		if (initialized)
 		{
-			initialized = false;
+			{
+				// Waits for a request that is being handled, so that what it queued is cleared below
+				LOCK_GUARD(Mutex, requestMutex);
+				initialized = false;
+			}
 
 			if (auto requestProtocol = myControlFunction->get_pgn_request_protocol().lock())
 			{
@@ -155,7 +162,6 @@ namespace isobus
 			CANNetworkManager::CANNetwork.remove_global_parameter_group_number_callback(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage13), process_message, this);
 			CANNetworkManager::CANNetwork.get_address_violation_event_dispatcher().remove_listener(addressViolationEventHandle);
 
-			// Before the queues, so that a reply queued in between can't stay in its queue without a flag
 			txFlags.clear_all_flags();
 			{
 				LOCK_GUARD(Mutex, dtcMutex);
@@ -1256,9 +1262,12 @@ namespace isobus
 
 	void DiagnosticProtocol::process_message(const CANMessage &message)
 	{
-		if (((nullptr == message.get_destination_control_function()) &&
-		     (BROADCAST_CAN_ADDRESS == message.get_identifier().get_destination_address())) ||
-		    (message.get_destination_control_function() == myControlFunction))
+		LOCK_GUARD(Mutex, requestMutex);
+
+		if (initialized &&
+		    (((nullptr == message.get_destination_control_function()) &&
+		      (BROADCAST_CAN_ADDRESS == message.get_identifier().get_destination_address())) ||
+		     (message.get_destination_control_function() == myControlFunction)))
 		{
 			switch (message.get_identifier().get_parameter_group_number())
 			{
@@ -1533,7 +1542,8 @@ namespace isobus
 		acknowledge = false;
 		acknowledgementType = AcknowledgementType::Negative;
 
-		if (nullptr != requestingControlFunction)
+		LOCK_GUARD(Mutex, requestMutex);
+		if (initialized && (nullptr != requestingControlFunction))
 		{
 			switch (parameterGroupNumber)
 			{

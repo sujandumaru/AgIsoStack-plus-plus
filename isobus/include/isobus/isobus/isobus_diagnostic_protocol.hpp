@@ -590,6 +590,7 @@ namespace isobus
 		std::shared_ptr<InternalControlFunction> myControlFunction; ///< The internal control function that this protocol will send from
 		std::map<std::uint32_t, std::vector<std::shared_ptr<isobus::ControlFunction>>> pendingRequests; ///< Keeps track of who is waiting for a reply to each pending PGN request
 		Mutex pendingRequestsMutex; ///< Requests arrive on the network thread and are answered from update()
+		Mutex requestMutex; ///< Held while a request is handled, so that none can queue a reply after terminate(). Locked before the other mutexes
 		EventCallbackHandle addressViolationEventHandle; ///< Stores the handle from registering for address violation events
 		NetworkType networkType; ///< The diagnostic network type that this protocol will use
 		std::vector<DiagnosticTroubleCode> activeDTCList; ///< Keeps track of all the active DTCs
