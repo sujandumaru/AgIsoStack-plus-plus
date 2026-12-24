@@ -35,6 +35,7 @@ namespace isobus
 
 	std::vector<std::unique_ptr<CANHardwareInterface::CANHardware>> CANHardwareInterface::hardwareChannels;
 	Mutex CANHardwareInterface::hardwareChannelsMutex;
+	Mutex CANHardwareInterface::frameHandlerMutex;
 	Mutex CANHardwareInterface::updateMutex;
 	std::atomic_bool CANHardwareInterface::started = { false };
 	std::atomic_bool CANHardwareInterface::transmitBeforeStartLogged = { false };
@@ -78,6 +79,7 @@ namespace isobus
 		if (nullptr != frameHandler)
 		{
 			frameHandler->close();
+			LOCK_GUARD(Mutex, frameHandlerMutex);
 			frameHandler = nullptr;
 		}
 		messagesToBeTransmittedQueue.clear();
@@ -228,6 +230,7 @@ namespace isobus
 			return false;
 		}
 
+		LOCK_GUARD(Mutex, frameHandlerMutex);
 		hardwareChannels[channelIndex]->frameHandler = driver;
 		return true;
 	}
@@ -260,6 +263,7 @@ namespace isobus
 			return false;
 		}
 
+		LOCK_GUARD(Mutex, frameHandlerMutex);
 		hardwareChannels[channelIndex]->frameHandler = nullptr;
 		return true;
 	}
@@ -362,13 +366,20 @@ namespace isobus
 		}
 
 		const std::unique_ptr<CANHardware> &channel = hardwareChannels[frame.channel];
-		if (nullptr == channel->frameHandler)
+		std::shared_ptr<CANHardwarePlugin> frameHandler;
+		{
+			// stop() on another thread may release the driver at any moment, so keep it alive with a copy
+			LOCK_GUARD(Mutex, frameHandlerMutex);
+			frameHandler = channel->frameHandler;
+		}
+
+		if (nullptr == frameHandler)
 		{
 			LOG_ERROR("[HardwareInterface] Cannot transmit message on channel " + to_string(frame.channel) + ", because it is not assigned.");
 			return false;
 		}
 
-		if ((channel->frameHandler->get_is_valid()) &&
+		if ((frameHandler->get_is_valid()) &&
 		    (channel->messagesToBeTransmittedQueue.push(frame)))
 		{
 #if !defined CAN_STACK_DISABLE_THREADS && !defined ARDUINO

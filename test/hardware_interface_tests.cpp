@@ -562,6 +562,54 @@ TEST(HARDWARE_INTERFACE_TESTS, StopClosesTheDriver)
 	CANHardwareInterface::stop();
 }
 
+#if !defined CAN_STACK_DISABLE_THREADS && !defined ARDUINO
+TEST(HARDWARE_INTERFACE_TESTS, AnotherThreadCanKeepSendingWhileTheInterfaceStops)
+{
+	constexpr std::uint32_t STOP_COUNT = 300;
+	constexpr std::uint32_t FRAMES_TO_RECEIVE = 100;
+
+	CANHardwareInterface::set_number_of_can_channels(1);
+	const CANMessageFrame frame = {};
+
+	std::atomic_bool keepSending = { true };
+	std::atomic<std::uint32_t> acceptedFrames = { 0 };
+	std::thread sender([&frame, &keepSending, &acceptedFrames]() {
+		while (keepSending)
+		{
+			acceptedFrames += send_can_message_frame_to_hardware(frame) ? 1 : 0;
+		}
+	});
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	for (std::uint32_t i = 0; (i < STOP_COUNT) && (std::chrono::steady_clock::now() < deadline); i++)
+	{
+		auto device = std::make_shared<VirtualCANPlugin>("send-during-stop");
+		// More frames than the receive queue holds, so stop() doesn't have to wait for a read to time out
+		for (std::uint32_t j = 0; j < FRAMES_TO_RECEIVE; j++)
+		{
+			device->write_frame_as_if_received(frame);
+		}
+		CANHardwareInterface::assign_can_channel_frame_handler(0, device);
+		device = nullptr;
+
+		// Without the update thread nothing empties the queues, so the frames above keep the receive queue full
+		const std::uint32_t acceptedBeforeStart = acceptedFrames;
+		CANHardwareInterface::start(false);
+		while ((acceptedBeforeStart == acceptedFrames) && (std::chrono::steady_clock::now() < deadline))
+		{
+			std::this_thread::yield();
+		}
+		CANHardwareInterface::stop();
+
+		EXPECT_FALSE(send_can_message_frame_to_hardware(frame)) << "after stop " << i;
+	}
+
+	keepSending = false;
+	sender.join();
+	EXPECT_LT(0U, acceptedFrames);
+}
+#endif
+
 TEST(HARDWARE_INTERFACE_TESTS, OneDriverCannotBeAssignedToTwoChannels)
 {
 	auto device = std::make_shared<VirtualCANPlugin>();
