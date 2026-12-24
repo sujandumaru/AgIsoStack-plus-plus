@@ -211,7 +211,8 @@ namespace isobus
 		bool send_pointing_event_message(KeyActivationCode touchState, std::uint16_t xPosition, std::uint16_t yPosition, std::uint16_t parentMaskObjectId, std::shared_ptr<ControlFunction> destination);
 
 		/// @brief Sends the VT On User-Layout Hide/Show message, when a Window Mask, Key Group, or the masks of an inactive working set are shown or hidden
-		/// @details Applies to VT version 4 and later, see ISO 11783-6:2018 H.20 and Table 3. A transaction number is added from VT version 6 on.
+		/// @details Applies to version 4 and later, see ISO 11783-6:2018 H.20 and Table 3. A transaction number is added from version 6 on.
+		/// The lower of the VT version and the client version counts.
 		/// Send it only when a state changes, and at most 5 times per second for each mask; the server does not limit the rate.
 		/// The working set answers with the state it accepts, see get_on_user_layout_hide_show_response_event_dispatcher().
 		/// @param[in] destination The VT client to send the message to
@@ -219,7 +220,7 @@ namespace isobus
 		/// @param[in] shown True if the object is shown, false if it is hidden
 		/// @param[in] secondObjectID Object ID of a second object, or NULL_OBJECT_ID
 		/// @param[in] secondShown True if the second object is shown, ignored for NULL_OBJECT_ID
-		/// @returns True if the message was sent, otherwise false, also before VT version 4
+		/// @returns True if the message was sent, otherwise false, also before version 4
 		bool send_user_layout_hide_show(std::shared_ptr<ControlFunction> destination,
 		                                std::uint16_t objectID,
 		                                bool shown,
@@ -463,7 +464,8 @@ namespace isobus
 
 		/// @brief This function is called when the Identify VT message is received (VT version 4 and later)
 		/// @details Unless an Alarm Mask is active, show the VT Number (function instance + 1) to the operator for 3 s (ISO 11783-6:2018 D.18).
-		/// The server sends the Identify VT response itself when the message was sent destination-specific (D.19).
+		/// The server sends the Identify VT response itself when the message was sent destination-specific (D.19)
+		/// and the client is version 4 or later.
 		virtual void identify_vt();
 
 		/// @brief This function is called when the Screen capture command is received
@@ -1543,8 +1545,9 @@ namespace isobus
 		void send_restored_object_pool_response(VirtualTerminalServerManagedWorkingSet &workingSet, std::uint8_t errorCodes);
 
 		/// @brief Returns the load version error bitfield to report when a restored object pool fails to parse
-		/// @returns The file system error or pool data corruption bit, or the any other error bit if our VT version is older than 4
-		std::uint8_t get_load_version_parse_error_bitfield() const;
+		/// @param[in] workingSet The working set whose restored object pool failed to parse
+		/// @returns The file system error or pool data corruption bit, or the any other error bit if the VT or the client is older than version 4
+		std::uint8_t get_load_version_parse_error_bitfield(const VirtualTerminalServerManagedWorkingSet &workingSet) const;
 
 		/// @brief Returns the managed working set whose master is the given control function
 		/// @param[in] controlFunction The control function to look for

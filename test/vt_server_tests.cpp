@@ -3014,7 +3014,7 @@ TEST_F(VirtualTerminalServerBusTest, LoadVersionResponseReportsPoolDataCorruptio
 	server->version = VirtualTerminalBase::VTVersion::Version4;
 	server->versionToLoad = { 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA };
 
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	receive_from_client(internalECU, client, { 0xD1, 'V', 'E', 'R', 'S', 'I', 'O', 'N' });
 	testPlugin.clear_queue();
 
@@ -3038,6 +3038,19 @@ TEST_F(VirtualTerminalServerBusTest, LoadVersionResponseReportsAnyOtherErrorWhen
 
 	ASSERT_TRUE(foundResponse);
 	EXPECT_EQ(0x08, responseFrame.data[5]); // Any other error
+}
+
+TEST_F(VirtualTerminalServerBusTest, LoadVersionResponseReportsAnyOtherErrorToAVersion3ClientWhenARestoredObjectPoolFailsToParse)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	server->versionToLoad = { 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA };
+
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	testPlugin.clear_queue();
+
+	CANMessageFrame response = {};
+	ASSERT_TRUE(send_and_poll({ 0xD1, 'V', 'E', 'R', 'S', 'I', 'O', 'N' }, response));
+	EXPECT_EQ(0x08, response.data[5]); // Any other error
 }
 
 TEST_F(VirtualTerminalServerBusTest, LoadVersionResponseReportsAnUnknownLabelWhenNoPoolIsStored)
@@ -3402,6 +3415,17 @@ TEST_F(VirtualTerminalServerBusTest, NavigationSoftKeysAreReportedFromVersion4)
 	EXPECT_EQ(0x00, response.data[1]);
 }
 
+TEST_F(VirtualTerminalServerBusTest, NavigationSoftKeysAreReservedForAVersion3Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	testPlugin.clear_queue();
+
+	CANMessageFrame response = {};
+	ASSERT_TRUE(send_and_poll({ 0xC2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, response));
+	EXPECT_EQ(0xFF, response.data[1]);
+}
+
 TEST_F(VirtualTerminalServerBusTest, AllFontStylesAreReportedByDefaultFromVersion6)
 {
 	CANMessageFrame response = {};
@@ -3489,7 +3513,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionResponseReportsPoolDataC
 	server->version = VirtualTerminalBase::VTVersion::Version5;
 	server->versionToLoad = { 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA };
 
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD5, "EXTENDED VERSION"));
 	testPlugin.clear_queue();
 
@@ -4148,6 +4172,27 @@ TEST_F(VirtualTerminalServerWorkingSetMemberTest, ChangeActiveMaskFromAMemberIsA
 	EXPECT_EQ(0x02, response.data[3]); // This pool has only the working set object, so mask 1000 is an invalid mask object ID
 }
 
+TEST_F(VirtualTerminalServerWorkingSetMemberTest, UnsupportedFunctionFromAMemberOfAVersion4WorkingSetIsNotAnswered)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(connect_master_and_member(4));
+
+	CANMessageFrame response = {};
+	receive_from_client(internalECU, member, { 0x50, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	EXPECT_FALSE(poll_for_response(*server, testPlugin, 0xFD, response));
+}
+
+TEST_F(VirtualTerminalServerWorkingSetMemberTest, IdentifyVTFromAMemberOfAVersion3WorkingSetIsShownButNotAnswered)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(connect_master_and_member(3));
+
+	CANMessageFrame response = {};
+	receive_from_client(internalECU, member, { 0xBB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	EXPECT_FALSE(poll_for_response(*server, testPlugin, 0xBB, response));
+	EXPECT_EQ(1U, server->identifyCount);
+}
+
 TEST_F(VirtualTerminalServerBusTest, ESCMessageIsSentToTheWorkingSet)
 {
 	ASSERT_TRUE(server->send_esc_message(0x1234, 0, client));
@@ -4326,7 +4371,7 @@ protected:
 	{
 		VirtualTerminalServerBusTest::SetUp();
 		server->version = VirtualTerminalBase::VTVersion::Version4;
-		receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+		receive_from_client(internalECU, client, { 0xFF, 0x01, 0x06, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 		ASSERT_FALSE(server->managedWorkingSetList.empty());
 		workingSet = server->managedWorkingSetList.front();
 		server->get_on_user_layout_hide_show_response_event_dispatcher().add_listener([this](std::shared_ptr<VirtualTerminalServerManagedWorkingSet> ws, std::uint16_t objectID, bool shown) {
@@ -4378,6 +4423,19 @@ TEST_F(VirtualTerminalServerUserLayoutHideShowTest, AVersion3VTSendsNothing)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version3;
 	EXPECT_TRUE(sent_hide_show(1000, true).empty());
+}
+
+TEST_F(VirtualTerminalServerUserLayoutHideShowTest, AVersion3ClientGetsNothing)
+{
+	workingSet->set_working_set_version(3);
+	EXPECT_TRUE(sent_hide_show(1000, true).empty());
+}
+
+TEST_F(VirtualTerminalServerUserLayoutHideShowTest, AVersion5ClientGetsNoTransactionNumber)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version6;
+	workingSet->set_working_set_version(5);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x09, 0xE8, 0x03, 0x01, 0xE9, 0x03, 0x01, 0xFF }), sent_hide_show(1000, true, 1001, true));
 }
 
 TEST_F(VirtualTerminalServerUserLayoutHideShowTest, TheResponseReportsEachObject)
@@ -4607,6 +4665,22 @@ TEST_F(VirtualTerminalServerBusTest, IdentifyVTIsIgnoredBeforeVTVersion4)
 
 	EXPECT_EQ(0U, server->identifyCount);
 	EXPECT_EQ(0U, responses);
+}
+
+TEST_F(VirtualTerminalServerBusTest, IdentifyVTFromAVersion3ClientIsShownButNotAnswered)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	std::uint32_t responses = 0;
+	std::uint32_t nacks = 0;
+
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	testPlugin.clear_queue();
+	receive_from_client(internalECU, client, { 0xBB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	count_responses_and_nacks(0xBB, responses, nacks);
+
+	EXPECT_EQ(1U, server->identifyCount);
+	EXPECT_EQ(0U, responses);
+	EXPECT_EQ(0U, nacks);
 }
 
 TEST_F(VirtualTerminalServerBusTest, PreferredAssignmentCommandIsAnswered)
@@ -5446,6 +5520,19 @@ TEST_F(VirtualTerminalServerBusTest, UnsupportedFunctionSentToTheGlobalAddressIs
 TEST_F(VirtualTerminalServerBusTest, UnsupportedFunctionIsNotAnsweredByAVersion4VT)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version4;
+
+	CANMessageFrame response = {};
+
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	testPlugin.clear_queue();
+	const bool answered = send_and_poll({ 0x50, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, response, 0xFD);
+
+	EXPECT_FALSE(answered);
+}
+
+TEST_F(VirtualTerminalServerBusTest, UnsupportedFunctionIsNotAnsweredToAVersion4Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
 
 	CANMessageFrame response = {};
 

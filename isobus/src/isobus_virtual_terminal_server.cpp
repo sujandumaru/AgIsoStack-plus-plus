@@ -2123,9 +2123,10 @@ namespace isobus
 
 			case Function::GetNumberOfSoftKeysMessage:
 			{
+				const auto destination = get_response_destination(message.get_source_control_function());
 				std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = { 0 };
 				buffer[0] = static_cast<std::uint8_t>(Function::GetNumberOfSoftKeysMessage);
-				buffer[1] = (4 <= get_vt_version_byte(get_version())) ? get_number_of_navigation_soft_keys() : 0xFF; // Reserved before VT version 4
+				buffer[1] = (4 <= get_message_version(destination)) ? get_number_of_navigation_soft_keys() : 0xFF; // Reserved before version 4
 				buffer[2] = 0xFF; // Reserved
 				buffer[3] = 0xFF; // Reserved
 				buffer[4] = get_soft_key_descriptor_x_pixel_width(); // Width of the softkey descriptor in pixels
@@ -2137,7 +2138,7 @@ namespace isobus
 				                                               buffer.data(),
 				                                               CAN_DATA_LENGTH,
 				                                               serverInternalControlFunction,
-				                                               get_response_destination(message.get_source_control_function()),
+				                                               destination,
 				                                               get_priority());
 				retVal = true;
 			}
@@ -2238,10 +2239,12 @@ namespace isobus
 				{
 					identify_vt();
 
-					// Only a destination-specific Identify VT message is answered (D.19)
-					if (!message.is_broadcast())
+					const auto source = message.get_source_control_function();
+					// Only a destination-specific Identify VT message is answered (D.19), and only to a client of version 4 or later.
+					// The response destination of a member of an older working set is its master, which has the version.
+					if ((!message.is_broadcast()) && (4 <= get_message_version(get_response_destination(source))))
 					{
-						send_identify_vt_response(message.get_source_control_function());
+						send_identify_vt_response(source);
 					}
 					retVal = true;
 				}
@@ -4403,8 +4406,8 @@ namespace isobus
 			case Function::SelectActiveWorkingSet:
 			default:
 			{
-				// A VT before version 5 had no defined response to an unknown function
-				if ((5 <= get_vt_version_byte(get_version())) && (!message.is_broadcast()) && (0 == number_of_running_macros()))
+				// Before version 5 there was no defined response to an unknown function
+				if ((5 <= get_message_version(managedWorkingSet->get_control_function())) && (!message.is_broadcast()) && (0 == number_of_running_macros()))
 				{
 					const std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = {
 						static_cast<std::uint8_t>(Function::UnsupportedVTFunctionMessage),
@@ -5107,8 +5110,9 @@ namespace isobus
 	                                                       bool secondShown)
 	{
 		bool retVal = false;
+		const std::uint8_t messageVersion = get_message_version(destination);
 
-		if ((nullptr != destination) && (get_version() >= VTVersion::Version4))
+		if ((nullptr != destination) && (messageVersion >= 4))
 		{
 			// The state of a NULL second object is 0 (ISO 11783-6:2018 H.20)
 			const bool isSecondObjectShown = (NULL_OBJECT_ID != secondObjectID) && secondShown;
@@ -5123,7 +5127,7 @@ namespace isobus
 				0xFF
 			};
 
-			if (get_version() >= VTVersion::Version6)
+			if (messageVersion >= 6)
 			{
 				buffer[7] = static_cast<std::uint8_t>((userLayoutHideShowTransactionNumber << 4) | 0x0F);
 				userLayoutHideShowTransactionNumber = (userLayoutHideShowTransactionNumber + 1) & 0x0F;
@@ -5983,11 +5987,11 @@ namespace isobus
 		workingSet.set_was_object_pool_loaded_from_non_volatile_memory(false, false, {});
 	}
 
-	std::uint8_t VirtualTerminalServer::get_load_version_parse_error_bitfield() const
+	std::uint8_t VirtualTerminalServer::get_load_version_parse_error_bitfield(const VirtualTerminalServerManagedWorkingSet &workingSet) const
 	{
 		LoadVersionErrorBit errorBit = LoadVersionErrorBit::AnyOtherError;
 
-		if (get_vt_version_byte(get_version()) > 3)
+		if (get_message_version(workingSet.get_control_function()) > 3)
 		{
 			errorBit = LoadVersionErrorBit::FileSystemErrorOrPoolDataCorruption;
 		}
@@ -6638,7 +6642,7 @@ namespace isobus
 				{
 					if (ws->get_was_object_pool_loaded_from_non_volatile_memory())
 					{
-						send_restored_object_pool_response(*ws, get_load_version_parse_error_bitfield());
+						send_restored_object_pool_response(*ws, get_load_version_parse_error_bitfield(*ws));
 						LOG_ERROR("[VT Server]: The object pool loaded from non-volatile memory contains no working set object. Rejecting the pool.");
 					}
 					else
@@ -6695,7 +6699,7 @@ namespace isobus
 				bool deleted = false;
 				if (ws->get_was_object_pool_loaded_from_non_volatile_memory())
 				{
-					send_restored_object_pool_response(*ws, get_load_version_parse_error_bitfield());
+					send_restored_object_pool_response(*ws, get_load_version_parse_error_bitfield(*ws));
 				}
 				else
 				{
