@@ -1217,16 +1217,26 @@ namespace isobus
 
 		if (nullptr != master)
 		{
-			// The working set version is only known once its master sends maintenance messages, 0xFF is version 2 or prior
-			const auto workingSet = get_managed_working_set(master);
-			const bool isWorkingSetVersion4OrLater = (nullptr != workingSet) &&
-			  (4 <= workingSet->get_working_set_version()) &&
-			  (0xFF != workingSet->get_working_set_version());
-
-			if (!isWorkingSetVersion4OrLater || (get_vt_version_byte(get_version()) < 4))
+			// The working set version is only known once its master sends maintenance messages
+			if ((nullptr == get_managed_working_set(master)) || (get_message_version(master) < 4))
 			{
 				retVal = master;
 			}
+		}
+		return retVal;
+	}
+
+	std::uint8_t VirtualTerminalServer::get_message_version(const std::shared_ptr<ControlFunction> &destination) const
+	{
+		std::uint8_t retVal = get_vt_version_byte(get_version());
+		const auto workingSet = get_managed_working_set(destination);
+
+		if (nullptr != workingSet)
+		{
+			const std::uint8_t clientVersion = workingSet->get_working_set_version();
+
+			// A version 2 or prior client reports 0xFF, and 0 to 2 are reserved
+			retVal = ((clientVersion < 3) || (0xFF == clientVersion)) ? static_cast<std::uint8_t>(2) : std::min(retVal, clientVersion);
 		}
 		return retVal;
 	}
@@ -5003,7 +5013,7 @@ namespace isobus
 				get_low_byte(objectId),
 				get_high_byte(objectId),
 				static_cast<std::uint8_t>(isObjectSelected),
-				(get_vt_version_byte(get_version()) > 3) ? static_cast<std::uint8_t>(isObjectOpenForInput) : static_cast<std::uint8_t>(0xFF),
+				(get_message_version(destination) > 3) ? static_cast<std::uint8_t>(isObjectOpenForInput) : static_cast<std::uint8_t>(0xFF),
 				0xFF,
 				0xFF,
 				0xFF // Reserved TODO: TAN
@@ -5049,9 +5059,10 @@ namespace isobus
 	bool VirtualTerminalServer::send_pointing_event_message(KeyActivationCode touchState, std::uint16_t xPosition, std::uint16_t yPosition, std::uint16_t parentMaskObjectId, std::shared_ptr<ControlFunction> destination)
 	{
 		bool retVal = false;
+		const std::uint8_t messageVersion = get_message_version(destination);
 		// ISO 11783-6:2018 H.6: VT version 3 and prior have no touch state, a Pointing Event always means a press.
 		// A release or a held touch would be read as another press, so only presses are sent.
-		const bool canReportTouchState = (get_version() >= VTVersion::Version4);
+		const bool canReportTouchState = (messageVersion >= 4);
 
 		if ((nullptr != destination) &&
 		    (canReportTouchState || (KeyActivationCode::ButtonPressedOrLatched == touchState)))
@@ -5067,14 +5078,14 @@ namespace isobus
 				0xFF
 			};
 
-			if (get_version() >= VTVersion::Version6)
+			if (messageVersion >= 6)
 			{
 				buffer[5] = static_cast<std::uint8_t>((pointingEventTransactionNumber << 4) | (static_cast<std::uint8_t>(touchState) & 0x0F));
 				buffer[6] = get_low_byte(parentMaskObjectId);
 				buffer[7] = get_high_byte(parentMaskObjectId);
 				pointingEventTransactionNumber = (pointingEventTransactionNumber + 1) & 0x0F;
 			}
-			else if (get_version() >= VTVersion::Version4)
+			else if (canReportTouchState)
 			{
 				buffer[5] = static_cast<std::uint8_t>(touchState);
 			}
@@ -6439,7 +6450,7 @@ namespace isobus
 		// TODO: TAN, version 6 (H.22 byte 3 bits 7-4)
 		const std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = { static_cast<std::uint8_t>(Function::VTControlAudioSignalTerminationMessage), 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 		return (nullptr != destination) &&
-		  (get_vt_version_byte(get_version()) >= 4) &&
+		  (get_message_version(destination) >= 4) &&
 		  CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(CANLibParameterGroupNumber::VirtualTerminalToECU),
 		                                                 buffer.data(),
 		                                                 CAN_DATA_LENGTH,

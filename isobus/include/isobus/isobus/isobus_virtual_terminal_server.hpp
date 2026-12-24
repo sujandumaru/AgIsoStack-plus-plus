@@ -182,7 +182,7 @@ namespace isobus
 		/// @param[in] objectId The object ID of the affected object
 		/// @param[in] isObjectSelected True of the object has focus, false if the object has been deselected
 		/// @param[in] isObjectOpenForInput True if the object is open for data input (only if the object is selected!), otherwise false.
-		/// This flag is only sent from VT version 4 onward; the parameter is ignored for earlier VT versions.
+		/// This flag is only sent when both the VT and the client are version 4 or later, otherwise the parameter is ignored.
 		/// @param[in] destination The control function to send the message to
 		/// @returns True if the message was sent, otherwise false
 		bool send_select_input_object_message(std::uint16_t objectId, bool isObjectSelected, bool isObjectOpenForInput, std::shared_ptr<ControlFunction> destination) const;
@@ -197,16 +197,17 @@ namespace isobus
 		bool send_esc_message(std::uint16_t objectId, std::uint8_t errorBitfield, std::shared_ptr<ControlFunction> destination) const;
 
 		/// @brief Sends the Pointing Event message, when the operator touches a Data Mask outside its Buttons and input fields
-		/// @details The touch state is sent from VT version 4 on, and the parent mask and a transaction number from
-		/// VT version 6 on, see ISO 11783-6 H.6. The transaction number goes up with each message.
-		/// Before VT version 4 the message always means a press, so only a press is sent: a release or a held touch
+		/// @details The touch state is sent from version 4 on, and the parent mask and a transaction number from
+		/// version 6 on, see ISO 11783-6 H.6. The lower of the VT version and the client version counts.
+		/// The transaction number goes up with each message that carries it.
+		/// Before version 4 the message always means a press, so only a press is sent: a release or a held touch
 		/// sends nothing and returns false.
 		/// @param[in] touchState Released, pressed or still held
 		/// @param[in] xPosition X position in pixels, relative to the top left corner of the Data Mask area
 		/// @param[in] yPosition Y position in pixels, relative to the top left corner of the Data Mask area
 		/// @param[in] parentMaskObjectId Object ID of the touched Data Mask
 		/// @param[in] destination The VT client to send the message to
-		/// @returns True if the message was sent, otherwise false, also for a release or a held touch before VT version 4
+		/// @returns True if the message was sent, otherwise false, also for a release or a held touch before version 4
 		bool send_pointing_event_message(KeyActivationCode touchState, std::uint16_t xPosition, std::uint16_t yPosition, std::uint16_t parentMaskObjectId, std::shared_ptr<ControlFunction> destination);
 
 		/// @brief Sends the VT On User-Layout Hide/Show message, when a Window Mask, Key Group, or the masks of an inactive working set are shown or hidden
@@ -1373,9 +1374,9 @@ namespace isobus
 		/// @details A version 4 and later VT sends it when it ends a Control Audio Signal before completion,
 		/// for example to play the acoustic signal of an Alarm Mask (ISO 11783-6 4.6.14, H.22).
 		/// It is not sent when only the signal of a lower priority Alarm Mask ends.
-		/// The message is defined from VT version 4 on; an older VT doesn't send it.
+		/// The message is defined from version 4 on; an older VT doesn't send it, and an older client doesn't get it.
 		/// @param[in] destination The control function whose audio signal was terminated
-		/// @returns true if the message was sent, otherwise false (also on a VT older than version 4).
+		/// @returns true if the message was sent, otherwise false (also if the VT or the client is older than version 4).
 		bool send_control_audio_signal_termination(std::shared_ptr<ControlFunction> destination) const;
 
 		/// @brief Finds the master of the working set that announced a control function as its member
@@ -1626,6 +1627,13 @@ namespace isobus
 		/// @param[in] source The control function that sent the command
 		/// @returns The control function to send the response to
 		std::shared_ptr<ControlFunction> get_response_destination(const std::shared_ptr<ControlFunction> &source) const;
+
+		/// @brief Returns the version a message to a control function has to follow, as a VT may not send
+		/// a message of a higher version to a client of a lower version
+		/// @param[in] destination The control function the message goes to
+		/// @returns The lower of the VT version and the client version, where 2 is version 2 or prior,
+		/// or the VT version if this server does not manage a working set for the destination
+		std::uint8_t get_message_version(const std::shared_ptr<ControlFunction> &destination) const;
 
 		/// @brief Returns the height of the largest font size this server reports in Get Text Font Data,
 		/// which is also the tallest proportional font it accepts

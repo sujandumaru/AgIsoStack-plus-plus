@@ -740,6 +740,18 @@ protected:
 		EXPECT_EQ(expected, actual);
 	}
 
+	/// @brief Sends a Pointing Event to the client and returns its 8 data bytes, or nothing if no message was sent
+	std::vector<std::uint8_t> sent_pointing_event(VirtualTerminalBase::KeyActivationCode touchState)
+	{
+		CANMessageFrame frame = {};
+		testPlugin.clear_queue();
+		const bool sent = server->send_pointing_event_message(touchState, 0x0123, 0x0045, 0x1234, client);
+		time_source.update_for_ms(5);
+		const bool received = testPlugin.read_frame(frame, 10);
+		EXPECT_EQ(sent, received);
+		return received ? payload_of(frame) : std::vector<std::uint8_t>{};
+	}
+
 	void SetUp() override
 	{
 		VirtualTerminalServerMessagingTest::SetUp();
@@ -4198,6 +4210,42 @@ TEST_F(VirtualTerminalServerBusTest, SelectInputObjectReportsOpenStateFromVT4)
 	}
 }
 
+TEST_F(VirtualTerminalServerBusTest, SelectInputObjectUsesReservedByteForAVersion3Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 3));
+
+	expect_select_input_object_message(true, true, { 0x03, 0x34, 0x12, 0x01, 0xFF, 0xFF, 0xFF, 0xFF });
+}
+
+TEST_F(VirtualTerminalServerBusTest, SelectInputObjectUsesReservedByteForAVersion2OrOlderClient)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	receive_working_set_master_from_client(client);
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 0xFF));
+
+	expect_select_input_object_message(true, true, { 0x03, 0x34, 0x12, 0x01, 0xFF, 0xFF, 0xFF, 0xFF });
+}
+
+TEST_F(VirtualTerminalServerBusTest, SelectInputObjectReportsOpenStateToAVersion4OrLaterClient)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	for (const std::uint8_t clientVersion : { 4, 5 })
+	{
+		SCOPED_TRACE("Client version " + std::to_string(clientVersion));
+		ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, clientVersion));
+		expect_select_input_object_message(true, true, { 0x03, 0x34, 0x12, 0x01, 0x01, 0xFF, 0xFF, 0xFF });
+	}
+}
+
+TEST_F(VirtualTerminalServerBusTest, SelectInputObjectUsesReservedByteWhenOnlyTheClientIsVersion4OrLater)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version3;
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 5));
+
+	expect_select_input_object_message(true, true, { 0x03, 0x34, 0x12, 0x01, 0xFF, 0xFF, 0xFF, 0xFF });
+}
+
 TEST_F(VirtualTerminalServerBusTest, PointingEventMessageMatchesTheVTVersion)
 {
 	CANMessageFrame frame = {};
@@ -4236,6 +4284,38 @@ TEST_F(VirtualTerminalServerBusTest, PointingEventMessageMatchesTheVTVersion)
 
 	ASSERT_TRUE(send_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased));
 	EXPECT_EQ(0x10, frame.data[5]);
+}
+
+TEST_F(VirtualTerminalServerBusTest, PointingEventOnlyReportsAPressToAVersion3Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 3));
+
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x02, 0x23, 0x01, 0x45, 0x00, 0xFF, 0xFF, 0xFF }), sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonPressedOrLatched));
+	EXPECT_TRUE(sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonStillHeld).empty());
+	EXPECT_TRUE(sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased).empty());
+}
+
+TEST_F(VirtualTerminalServerBusTest, PointingEventReportsTheTouchStateToAVersion4Or5Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	for (const std::uint8_t clientVersion : { 4, 5 })
+	{
+		SCOPED_TRACE("Client version " + std::to_string(clientVersion));
+		ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, clientVersion));
+		EXPECT_EQ((std::vector<std::uint8_t>{ 0x02, 0x23, 0x01, 0x45, 0x00, 0x02, 0xFF, 0xFF }), sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonStillHeld));
+		EXPECT_EQ((std::vector<std::uint8_t>{ 0x02, 0x23, 0x01, 0x45, 0x00, 0x00, 0xFF, 0xFF }), sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased));
+	}
+}
+
+TEST_F(VirtualTerminalServerBusTest, PointingEventFromAVersion6VTMatchesTheClientVersion)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version6;
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 5));
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x02, 0x23, 0x01, 0x45, 0x00, 0x01, 0xFF, 0xFF }), sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonPressedOrLatched));
+
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 6));
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x02, 0x23, 0x01, 0x45, 0x00, 0x01, 0x34, 0x12 }), sent_pointing_event(VirtualTerminalBase::KeyActivationCode::ButtonPressedOrLatched));
 }
 
 // A connected working set that records the VT On User-Layout Hide/Show responses the server reports
@@ -5270,6 +5350,31 @@ TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsSentToTheCli
 	ASSERT_TRUE(poll_for_response(*server, testPlugin, 0x0A, frame));
 	EXPECT_EQ((std::vector<std::uint8_t>{ 0x0A, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }), payload_of(frame));
 	EXPECT_EQ(client->get_address(), static_cast<std::uint8_t>((frame.identifier >> 8) & 0xFF)); // Destination specific
+}
+
+TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsNotSentToAVersion3Client)
+{
+	CANMessageFrame frame = {};
+
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 3));
+	EXPECT_FALSE(server->send_control_audio_signal_termination(client));
+	EXPECT_FALSE(poll_for_response(*server, testPlugin, 0x0A, frame));
+}
+
+TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsSentToAVersion4OrLaterClient)
+{
+	CANMessageFrame frame = {};
+
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	for (const std::uint8_t clientVersion : { 4, 5 })
+	{
+		SCOPED_TRACE("Client version " + std::to_string(clientVersion));
+		ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, clientVersion));
+		EXPECT_TRUE(server->send_control_audio_signal_termination(client));
+		ASSERT_TRUE(poll_for_response(*server, testPlugin, 0x0A, frame));
+		EXPECT_EQ((std::vector<std::uint8_t>{ 0x0A, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }), payload_of(frame));
+	}
 }
 
 TEST_F(VirtualTerminalServerBusTest, ScreenCaptureIsAnsweredNotEnabledByDefault)
@@ -6702,6 +6807,7 @@ TEST_F(VirtualTerminalServerOpenInputTest, ChangingTheValueOfTheOpenInputIsAccep
 
 TEST_F(VirtualTerminalServerOpenInputTest, DisablingTheFocusedObjectDeselectsItAfterTheResponse)
 {
+	workingSet->set_working_set_version(4); // An older client does not get the open for input state
 	workingSet->set_object_focus(11);
 
 	const auto frames = send({ 0xA1, 0x0B, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF }); // Disable Input Boolean 11
