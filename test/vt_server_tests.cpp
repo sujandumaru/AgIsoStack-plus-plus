@@ -844,6 +844,30 @@ protected:
 		}
 	}
 
+	/// @brief Sends each extended version command from the client and checks that the server neither answers nor runs it
+	void expect_extended_version_commands_are_ignored()
+	{
+		for (const std::uint8_t function : { 0xD3, 0xD4, 0xD5, 0xD6 })
+		{
+			if (0xD3 == function)
+			{
+				receive_from_client(internalECU, client, { 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+			}
+			else
+			{
+				receive_tp_from_client(internalECU, client, extended_version_command(function, "EXTENDED VERSION"));
+			}
+
+			std::uint32_t responses = 0;
+			std::uint32_t nacks = 0;
+			count_responses_and_nacks(function, responses, nacks);
+			EXPECT_EQ(0U, responses) << "function " << static_cast<int>(function);
+			EXPECT_EQ(0U, nacks) << "function " << static_cast<int>(function);
+		}
+
+		EXPECT_TRUE(server->lastVersionLabel.empty());
+	}
+
 	/// @brief Connects the client and drops its object pool transfer, as if the queue was full
 	void drop_object_pool_transfer()
 	{
@@ -2381,7 +2405,7 @@ TEST_F(VirtualTerminalServerBusTest, GetAttributeValueAnswersWithTheCurrentValue
 	CANMessageFrame widthResponse = {};
 	CANMessageFrame lineHeightResponse = {};
 
-	const bool connected = upload_pool(POLYGON_AND_LINE_OBJECT_POOL);
+	const bool connected = upload_pool(POLYGON_AND_LINE_OBJECT_POOL, client, 4);
 	// Polygon 2 attribute 1 is its width, Line 3 attribute 3 its height
 	const bool widthAnswered = send_and_poll({ 0xB9, 0x02, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF }, widthResponse);
 	const bool lineHeightAnswered = send_and_poll({ 0xB9, 0x03, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFF }, lineHeightResponse);
@@ -2399,7 +2423,7 @@ TEST_F(VirtualTerminalServerBusTest, GetAttributeValueReportsAnUnknownObjectOrAt
 	CANMessageFrame unknownObjectResponse = {};
 	CANMessageFrame unknownAttributeResponse = {};
 
-	const bool connected = upload_pool(POLYGON_AND_LINE_OBJECT_POOL);
+	const bool connected = upload_pool(POLYGON_AND_LINE_OBJECT_POOL, client, 4);
 	const bool unknownObjectAnswered = send_and_poll({ 0xB9, 0xD0, 0x07, 0x01, 0xFF, 0xFF, 0xFF, 0xFF }, unknownObjectResponse);
 	const bool unknownAttributeAnswered = send_and_poll({ 0xB9, 0x02, 0x00, 0x63, 0xFF, 0xFF, 0xFF, 0xFF }, unknownAttributeResponse);
 
@@ -2423,7 +2447,7 @@ TEST_F(VirtualTerminalServerBusTest, GetAttributeValueAnswersReadOnlyAndTypeAttr
 	pool.insert(pool.end(), { 0x06, 0x00, 0x13, 0x28, 0x00, 0x28, 0x00, 0x06, 0x00, 0x13, 0x00, 0x5A, 0x05, 0x00, 0x00, 0x00, 0x64, 0x00, 0xFF, 0xFF, 0x32, 0x00, 0xFF, 0xFF, 0x19, 0x00, 0x00 });
 	pool.insert(pool.end(), { 0x07, 0x00, 0x30, 0x64, 0x00, 0x32, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00 });
 
-	const bool connected = upload_pool(pool);
+	const bool connected = upload_pool(pool, client, 6);
 	// ISO 11783-6 Table B.39: the arched bar graph's value is the read-only attribute 14
 	const bool archedValueAnswered = send_and_poll({ 0xB9, 0x06, 0x00, 0x0E, 0xFF, 0xFF, 0xFF, 0xFF }, archedValueResponse);
 	// Table B.76: the scaled graphic's type is attribute 0, its graphic object attribute 5
@@ -2437,6 +2461,15 @@ TEST_F(VirtualTerminalServerBusTest, GetAttributeValueAnswersReadOnlyAndTypeAttr
 	EXPECT_EQ((std::vector<std::uint8_t>{ 0xB9, 0x07, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00 }), payload_of(scaledTypeResponse));
 	ASSERT_TRUE(scaledValueAnswered);
 	EXPECT_EQ((std::vector<std::uint8_t>{ 0xB9, 0x07, 0x00, 0x05, 0xFF, 0xFF, 0x00, 0x00 }), payload_of(scaledValueResponse));
+}
+
+TEST_F(VirtualTerminalServerBusTest, GetAttributeValueIsNotAnsweredToAVersion3Client)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
+	CANMessageFrame response = {};
+
+	ASSERT_TRUE(upload_pool(POLYGON_AND_LINE_OBJECT_POOL, client, 3));
+	EXPECT_FALSE(send_and_poll({ 0xB9, 0x02, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF }, response));
 }
 
 TEST_F(VirtualTerminalServerBusTest, GetAttributeValueIsNotAnsweredBeforeVersion4)
@@ -3318,7 +3351,7 @@ TEST_F(VirtualTerminalServerBusTest, StoreVersionSucceedsWhenNothingIsStoredUnde
 TEST_F(VirtualTerminalServerBusTest, StoreVersionWithoutAnObjectPoolIsAnsweredWithAnError)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 
 	CANMessageFrame storeResponse = {};
 	const bool foundStoreResponse = send_and_poll({ 0xD0, 'V', 'E', 'R', 'S', 'I', 'O', 'N' }, storeResponse);
@@ -3442,7 +3475,7 @@ TEST_F(VirtualTerminalServerBusTest, AllFontStylesAreReportedByDefaultFromVersio
 TEST_F(VirtualTerminalServerBusTest, ExtendedGetVersionsResponseWithNoVersionsIsPaddedToOneFrame)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	testPlugin.clear_queue();
 	receive_from_client(internalECU, client, { 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 
@@ -3462,7 +3495,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedGetVersionsResponseCarriesThe32Byte
 	std::copy_n("EXTENDED VERSION", 16, label.begin());
 	server->extendedVersions = { label };
 
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	testPlugin.clear_queue();
 	receive_from_client(internalECU, client, { 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 
@@ -3481,7 +3514,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionResponseIsSentWhenAResto
 	server->version = VirtualTerminalBase::VTVersion::Version5;
 	load_vt3_pool_into_server();
 
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	const auto command = extended_version_command(0xD5, "EXTENDED VERSION");
 	receive_tp_from_client(internalECU, client, command);
 	testPlugin.clear_queue();
@@ -3497,7 +3530,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionResponseIsSentWhenAResto
 TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionResponseReportsAnUnknownLabelWhenNoPoolIsStored)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	testPlugin.clear_queue();
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD5, "UNKNOWN"));
 
@@ -3529,7 +3562,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionIsIgnoredUntilThePreviou
 	server->version = VirtualTerminalBase::VTVersion::Version5;
 	load_vt3_pool_into_server();
 
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD5, "EXTENDED VERSION"));
 	server->wait_for_object_pool_to_parse();
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD5, "EXTENDED VERSION"));
@@ -3547,7 +3580,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedLoadVersionIsIgnoredUntilThePreviou
 TEST_F(VirtualTerminalServerBusTest, ExtendedVersionCommandTooShortForItsLabelIsIgnored)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	testPlugin.clear_queue();
 	receive_from_client(internalECU, client, { 0xD5, 'S', 'H', 'O', 'R', 'T', ' ', ' ' });
 
@@ -3563,31 +3596,21 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedVersionCommandsAreIgnoredBeforeVers
 	server->version = VirtualTerminalBase::VTVersion::Version4;
 
 	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL));
-	for (const std::uint8_t function : { 0xD3, 0xD4, 0xD5, 0xD6 })
-	{
-		if (0xD3 == function)
-		{
-			receive_from_client(internalECU, client, { 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
-		}
-		else
-		{
-			receive_tp_from_client(internalECU, client, extended_version_command(function, "EXTENDED VERSION"));
-		}
+	expect_extended_version_commands_are_ignored();
+}
 
-		std::uint32_t responses = 0;
-		std::uint32_t nacks = 0;
-		count_responses_and_nacks(function, responses, nacks);
-		EXPECT_EQ(0U, responses) << "function " << static_cast<int>(function);
-		EXPECT_EQ(0U, nacks) << "function " << static_cast<int>(function);
-	}
+TEST_F(VirtualTerminalServerBusTest, ExtendedVersionCommandsFromAVersion4ClientAreIgnored)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version5;
 
-	EXPECT_TRUE(server->lastVersionLabel.empty());
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 4));
+	expect_extended_version_commands_are_ignored();
 }
 
 TEST_F(VirtualTerminalServerBusTest, ExtendedStoreVersionStoresThePoolUnderThe32ByteLabel)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL));
+	ASSERT_TRUE(upload_pool(SELECTABLE_OBJECT_POOL, client, 5));
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD4, "EXTENDED VERSION"));
 
 	CANMessageFrame responseFrame = {};
@@ -3604,7 +3627,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedStoreVersionStoresThePoolUnderThe32
 TEST_F(VirtualTerminalServerBusTest, ExtendedDeleteVersionResponseReportsAnUnknownLabel)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	testPlugin.clear_queue();
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD6, "EXTENDED VERSION"));
 
@@ -3627,7 +3650,7 @@ TEST_F(VirtualTerminalServerBusTest, ExtendedDeleteVersionResponseReportsAnUnkno
 
 TEST_F(VirtualTerminalServerBusTest, DeleteVersionWildcardDeletesAllVersionsOnlyOnVersion6)
 {
-	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 	server->version = VirtualTerminalBase::VTVersion::Version5;
 	testPlugin.clear_queue();
 	receive_tp_from_client(internalECU, client, extended_version_command(0xD6, "*"));
@@ -5889,7 +5912,7 @@ protected:
 		pool.insert(pool.end(), { 0xE9, 0x03, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x00 }); // Data Mask 1001
 		pool.insert(pool.end(), { 0xEA, 0x03, 0x02, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 }); // Alarm Mask 1002
 		pool.insert(pool.end(), { 0x05, 0x00, 0x1C, 0x08, 0x00, 0xBD, 0x01, 0xE8, 0x03, 0x00, 0x00, 0xFF, 0xFF }); // Macro 5
-		ASSERT_TRUE(upload_pool(pool));
+		ASSERT_TRUE(upload_pool(pool, client, 4));
 		workingSet = server->get_active_working_set();
 		ASSERT_NE(nullptr, workingSet);
 		server->get_on_mask_lock_event_dispatcher().add_listener([this](std::shared_ptr<VirtualTerminalServerManagedWorkingSet> ws, std::uint16_t maskID, bool locked) {
@@ -5962,7 +5985,7 @@ TEST_F(VirtualTerminalServerMaskLockTest, NoMaskIsVisibleWhenTheWorkingSetIsNotA
 {
 	// Working set 0 of the first client stays the active one
 	const auto secondClient = test_helpers::force_claim_partnered_control_function(0x82, 0);
-	ASSERT_TRUE(upload_pool({ 0x11, 0x00, 0x00, 0x00, 0x00, 0x01, 0xE8, 0x03, 0x00, 0x00, 0x00, 0xE8, 0x03, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x00 }, secondClient));
+	ASSERT_TRUE(upload_pool({ 0x11, 0x00, 0x00, 0x00, 0x00, 0x01, 0xE8, 0x03, 0x00, 0x00, 0x00, 0xE8, 0x03, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x00 }, secondClient, 4));
 	read_vt_frames();
 
 	receive_from_client(internalECU, secondClient, { 0xBD, 0x01, 0xE8, 0x03, 0x00, 0x00, 0xFF, 0xFF });
@@ -6105,6 +6128,14 @@ TEST_F(VirtualTerminalServerMaskLockTest, AMacroLocksTheMaskWithoutAResponse)
 TEST_F(VirtualTerminalServerMaskLockTest, AVersion3VTDoesNotAnswer)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version3;
+
+	EXPECT_TRUE(send({ 0xBD, 0x01, 0xE8, 0x03, 0x00, 0x00, 0xFF, 0xFF }).empty());
+	EXPECT_FALSE(server->get_is_mask_locked(workingSet, 1000));
+}
+
+TEST_F(VirtualTerminalServerMaskLockTest, AVersion3ClientIsNotAnswered)
+{
+	workingSet->set_working_set_version(3);
 
 	EXPECT_TRUE(send({ 0xBD, 0x01, 0xE8, 0x03, 0x00, 0x00, 0xFF, 0xFF }).empty());
 	EXPECT_FALSE(server->get_is_mask_locked(workingSet, 1000));
@@ -6274,7 +6305,7 @@ protected:
 	void SetUp() override
 	{
 		VirtualTerminalServerColourMapTest::SetUp();
-		ASSERT_TRUE(upload_pool(create_pool(NULL_OBJECT_ID)));
+		ASSERT_TRUE(upload_pool(create_pool(NULL_OBJECT_ID), client, 6));
 		workingSet = server->get_active_working_set();
 		ASSERT_NE(nullptr, workingSet);
 		server->get_on_repaint_event_dispatcher().add_listener([this](std::shared_ptr<VirtualTerminalServerManagedWorkingSet>) { repaints++; });
@@ -6378,6 +6409,14 @@ TEST_F(VirtualTerminalServerSelectColourMapTest, AVersion3VTDoesNotAnswer)
 	EXPECT_EQ(NULL_OBJECT_ID, workingSet->get_selected_colour_map());
 }
 
+TEST_F(VirtualTerminalServerSelectColourMapTest, AVersion3ClientIsNotAnswered)
+{
+	workingSet->set_working_set_version(3);
+
+	EXPECT_TRUE(select(10).empty());
+	EXPECT_EQ(NULL_OBJECT_ID, workingSet->get_selected_colour_map());
+}
+
 TEST_F(VirtualTerminalServerSelectColourMapTest, DeletingTheObjectPoolRestoresTheDefaultColourMapping)
 {
 	select(10);
@@ -6394,7 +6433,7 @@ protected:
 	bool upload_pool_and_record_parse_time_colour_map(const std::vector<std::uint8_t> &pool)
 	{
 		server->onObjectPoolParseFinished = [this](std::shared_ptr<VirtualTerminalServerManagedWorkingSet> parsed) { colourMapWhenParsed = parsed->get_selected_colour_map(); };
-		const bool accepted = upload_pool(pool);
+		const bool accepted = upload_pool(pool, client, 6);
 		workingSet = server->get_active_working_set();
 		return accepted && (nullptr != workingSet);
 	}

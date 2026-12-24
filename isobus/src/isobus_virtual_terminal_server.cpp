@@ -2262,14 +2262,14 @@ namespace isobus
 		const auto &data = message.get_data();
 		const auto function = static_cast<Function>(data.at(0));
 
-		// The extended version messages are not permitted before VT version 5
+		// The extended version messages are not permitted before version 5
 		if (((Function::ExtendedGetVersionsMessage == function) ||
 		     (Function::ExtendedStoreVersionCommand == function) ||
 		     (Function::ExtendedLoadVersionCommand == function) ||
 		     (Function::ExtendedDeleteVersionCommand == function)) &&
-		    (get_vt_version_byte(get_version()) < 5))
+		    (get_message_version(managedWorkingSet->get_control_function()) < 5))
 		{
-			LOG_WARNING("[VT Server]: Ignoring extended version command %u from client %u, it needs VT version 5 or later.", data.at(0), message.get_identifier().get_source_address());
+			LOG_WARNING("[VT Server]: Ignoring extended version command %u from client %u, it needs a VT and a client of version 5 or later.", data.at(0), message.get_identifier().get_source_address());
 			return;
 		}
 
@@ -3022,8 +3022,8 @@ namespace isobus
 
 			case Function::LockUnlockMaskCommand:
 			{
-				// VT version 4 and later, an older VT does not answer it (ISO 11783-6:2018 F.46)
-				if (4 <= get_vt_version_byte(get_version()))
+				// Version 4 and later, it is not answered by an older VT or to an older client (ISO 11783-6:2018 F.46)
+				if (4 <= get_message_version(managedWorkingSet->get_control_function()))
 				{
 					process_lock_unlock_mask_command(message, managedWorkingSet);
 				}
@@ -3741,8 +3741,8 @@ namespace isobus
 
 			case Function::SelectColourMapCommand:
 			{
-				// VT version 4 and later, an older VT does not answer it (ISO 11783-6:2018 F.60)
-				if (4 <= get_vt_version_byte(get_version()))
+				// Version 4 and later, it is not answered by an older VT or to an older client (ISO 11783-6:2018 F.60)
+				if (4 <= get_message_version(managedWorkingSet->get_control_function()))
 				{
 					process_select_colour_map_command(message, managedWorkingSet);
 				}
@@ -3922,8 +3922,8 @@ namespace isobus
 
 			case Function::GetAttributeValueMessage:
 			{
-				// Defined from VT version 4 on, an older VT does not answer it
-				if (get_vt_version_byte(get_version()) >= 4)
+				// Defined from version 4 on, it is not answered by an older VT or to an older client
+				if (get_message_version(managedWorkingSet->get_control_function()) >= 4)
 				{
 					auto objectID = get_little_endian_uint16(data, 1);
 					const std::uint8_t attributeID = data[3];
@@ -5416,10 +5416,10 @@ namespace isobus
 			return (zoom >= -32.0f) && (zoom <= 32.0f);
 		};
 
-		if (get_vt_version_byte(get_version()) < 4)
+		if (get_message_version(managedWorkingSet->get_control_function()) < 4)
 		{
-			// The command exists from VT version 4 on, an older VT has no response to an unknown command
-			LOG_WARNING("[VT Server]: Client %u graphics context command ignored, it needs VT version 4 or later.", managedWorkingSet->get_control_function()->get_address());
+			// The command exists from version 4 on, before that there is no response to an unknown command
+			LOG_WARNING("[VT Server]: Client %u graphics context command ignored, it needs a VT and a client of version 4 or later.", managedWorkingSet->get_control_function()->get_address());
 			return;
 		}
 

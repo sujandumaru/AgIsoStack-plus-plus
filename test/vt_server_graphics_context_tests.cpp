@@ -267,7 +267,7 @@ protected:
 	{
 		CANMessageFrame response = {};
 
-		receive_frame({ 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+		receive_frame({ 0xFF, 0x01, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 		receive_tp(GRAPHICS_CONTEXT_OBJECT_POOL);
 		receive_frame({ 0x12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 		const bool accepted = poll_for_response(0x12, response) && (0x00 == response.data[1]);
@@ -352,6 +352,15 @@ TEST_F(VirtualTerminalServerGraphicsContextTest, VersionThreeVTDoesNotAnswer)
 {
 	ASSERT_TRUE(upload_pool());
 	server->version = VirtualTerminalBase::VTVersion::Version3;
+
+	EXPECT_EQ(-1, send_command({ GC_COMMAND, 0x24, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00 }));
+	expect_cursor(0, 0);
+}
+
+TEST_F(VirtualTerminalServerGraphicsContextTest, VersionThreeClientIsNotAnswered)
+{
+	ASSERT_TRUE(upload_pool());
+	server->managedWorkingSetList.front()->set_working_set_version(3);
 
 	EXPECT_EQ(-1, send_command({ GC_COMMAND, 0x24, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00 }));
 	expect_cursor(0, 0);
