@@ -3052,3 +3052,21 @@ TEST_F(CoreTest, OwnRequestToOneAddressIsNotLoopedBack)
 	CANNetworkManager::CANNetwork.deactivate_control_function(responder);
 	CANHardwareInterface::stop();
 }
+
+TEST_F(CoreTest, ReceivedAddressClaimWithOurAddressIsNotAnAddressViolation)
+{
+	start_virtual_can();
+	const auto internalECU = claim_address_now(0x5A, time_source);
+	std::uint32_t violationCount = 0;
+	auto &violationDispatcher = CANNetworkManager::CANNetwork.get_address_violation_event_dispatcher();
+	const auto violationListener = violationDispatcher.add_listener([&violationCount](std::shared_ptr<InternalControlFunction>) { violationCount++; });
+
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(create_address_claim_frame(0, 0x5A, internalECU->get_NAME()));
+	time_source.update_for_ms(100);
+
+	EXPECT_EQ(0u, violationCount);
+
+	violationDispatcher.remove_listener(violationListener);
+	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
+	CANHardwareInterface::stop();
+}

@@ -434,6 +434,7 @@ namespace isobus
 		    (NULL_CAN_ADDRESS != sourceAddress) &&
 		    (get_address() == sourceAddress) &&
 		    (message.get_can_port_index() == get_can_port()) &&
+		    (!message.is_parameter_group_number(CANLibParameterGroupNumber::AddressClaim)) &&
 		    (State::AddressClaimingComplete == get_current_state()))
 		{
 			LOG_WARNING("[AC]: Address violation for address %u", get_address());
