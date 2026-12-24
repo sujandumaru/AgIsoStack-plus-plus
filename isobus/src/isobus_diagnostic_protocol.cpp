@@ -1235,7 +1235,7 @@ namespace isobus
 			                                                                 static_cast<std::uint32_t>(buffer.size()),
 			                                                                 myControlFunction,
 			                                                                 currentMessageData.destination);
-			const bool requesterIsGone = (nullptr != currentMessageData.destination) && (!currentMessageData.destination->get_address_valid());
+			const bool requesterIsGone = !currentMessageData.destination->get_address_valid();
 
 			if (sent || requesterIsGone)
 			{
@@ -1269,7 +1269,9 @@ namespace isobus
 
 				case static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22):
 				{
-					if (CAN_DATA_LENGTH == message.get_data_length())
+					// A device without a claimed address can't be answered, so its request must not change the trouble codes
+					if ((CAN_DATA_LENGTH == message.get_data_length()) &&
+					    (nullptr != message.get_source_control_function()))
 					{
 						LOCK_GUARD(Mutex, dtcMutex);
 						const auto &messageData = message.get_data();

@@ -2617,6 +2617,19 @@ TEST_F(DiagnosticProtocolTroubleCodeTest, DM22RepliesThatFailToSendAreRetriedInT
 	EXPECT_EQ(2, receivedFrame.data[5]);
 }
 
+TEST_F(DiagnosticProtocolTroubleCodeTest, DM22RequestFromAnUnclaimedAddressIsIgnored)
+{
+	ASSERT_TRUE(protocol->set_diagnostic_trouble_code_active(dtc, true));
+	drain_frames();
+
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(test_helpers::create_message_frame_raw(0x18C3C0C5, { 0x11, 0xFF, 0xFF, 0xFF, 0xFF, 0xD2, 0x04, 0x1F }));
+	CANNetworkManager::CANNetwork.update();
+	advance_ms(5);
+
+	EXPECT_FALSE(read_frame_with_pgn(0xC300));
+	EXPECT_TRUE(protocol->get_diagnostic_trouble_code_active(dtc));
+}
+
 TEST_F(DiagnosticProtocolTroubleCodeTest, ClearingAllCodesWhileSuspendedSendsDM1WithNoFaultsAfterResume)
 {
 	EXPECT_TRUE(protocol->set_diagnostic_trouble_code_active(dtc, true));
