@@ -141,6 +141,8 @@ namespace isobus
 #endif
 
 		/// @brief Assigns a derived logger class to be used as the log sink
+		/// @details Waits for a running log call, so the old sink can be destroyed after this returns.
+		/// A sink must not call this, it would wait for itself.
 		/// @param[in] logSink A pointer to a derived CANStackLogger class
 		static void set_can_stack_logger_sink(CANStackLogger *logSink);
 

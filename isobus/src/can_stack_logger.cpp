@@ -57,6 +57,7 @@ namespace isobus
 
 	void CANStackLogger::set_can_stack_logger_sink(CANStackLogger *logSink)
 	{
+		LOCK_GUARD(Mutex, loggerMutex);
 		logger = logSink;
 	}
 
