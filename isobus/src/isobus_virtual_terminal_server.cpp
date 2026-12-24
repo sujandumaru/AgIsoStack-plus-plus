@@ -3100,6 +3100,7 @@ namespace isobus
 					auto loadedVersion = load_version(versionLabel, message.get_source_control_function()->get_NAME());
 					if (!loadedVersion.empty())
 					{
+						notify_focus_lost(managedWorkingSet);
 						remove_auxiliary_assignments(managedWorkingSet);
 						managedWorkingSet->clear_object_pool_data({});
 						managedWorkingSet->set_iop_size(static_cast<std::uint32_t>(loadedVersion.size()));
@@ -4830,6 +4831,7 @@ namespace isobus
 				}
 				else if (delete_object_pool(managedWorkingSet->get_control_function()->get_NAME()))
 				{
+					notify_focus_lost(managedWorkingSet);
 					remove_object_pool(managedWorkingSet);
 					LOG_INFO("[VT Server]: Client %u object pool has been deleted.", managedWorkingSet->get_control_function()->get_address());
 					send_delete_object_pool_response(0, message.get_source_control_function());

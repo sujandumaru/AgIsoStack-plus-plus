@@ -7504,6 +7504,56 @@ TEST_F(VirtualTerminalServerOpenInputTest, UpdatingThePoolWithoutTheOpenInputKee
 	EXPECT_EQ(20, workingSet->get_object_open_for_input());
 }
 
+TEST_F(VirtualTerminalServerOpenInputTest, LoadVersionClosesTheOpenInputBeforeTheResponse)
+{
+	CANMessageFrame response = {};
+	server->versionToLoad = selectablePoolObjects;
+	open_input(20);
+
+	const auto frames = send({ 0xD1, 'V', 'E', 'R', 'S', 'I', 'O', 'N' });
+	const bool loadAnswered = poll_for_response(*server, testPlugin, 0xD1, response);
+
+	ASSERT_EQ((std::vector<std::uint8_t>{ 0x04, 0x03 }), functions_of(frames));
+	EXPECT_EQ(20, frames[0].data[1]);
+	EXPECT_EQ(0x00, frames[0].data[3]);
+	EXPECT_EQ(20, frames[1].data[1]);
+	EXPECT_EQ(0x00, frames[1].data[3]); // Not selected
+	EXPECT_EQ(0x00, frames[1].data[4]); // Not open for input
+	EXPECT_EQ(1, server->abortInputCount);
+	ASSERT_TRUE(loadAnswered);
+	EXPECT_EQ(0x00, response.data[5]);
+}
+
+TEST_F(VirtualTerminalServerOpenInputTest, LoadVersionWithAnUnknownLabelKeepsTheOpenInput)
+{
+	open_input(20);
+
+	const auto frames = send({ 0xD1, 'V', 'E', 'R', 'S', 'I', 'O', 'N' });
+
+	ASSERT_EQ((std::vector<std::uint8_t>{ 0xD1 }), functions_of(frames));
+	EXPECT_NE(0x00, frames[0].data[5]);
+	EXPECT_EQ(0, server->abortInputCount);
+	EXPECT_EQ(20, workingSet->get_object_open_for_input());
+	EXPECT_EQ(20, workingSet->get_object_focus());
+}
+
+TEST_F(VirtualTerminalServerOpenInputTest, DeleteObjectPoolClosesTheOpenInputBeforeTheResponse)
+{
+	open_input(20);
+
+	const auto frames = send({ 0xB2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+
+	// The VT Status message reports that no working set is active any more
+	ASSERT_EQ((std::vector<std::uint8_t>{ 0x04, 0x03, 0xFE, 0xB2 }), functions_of(frames));
+	EXPECT_EQ(20, frames[0].data[1]);
+	EXPECT_EQ(0x00, frames[0].data[3]);
+	EXPECT_EQ(20, frames[1].data[1]);
+	EXPECT_EQ(0x00, frames[1].data[3]); // Not selected
+	EXPECT_EQ(0x00, frames[1].data[4]); // Not open for input
+	EXPECT_EQ(0x00, frames[3].data[1]);
+	EXPECT_EQ(1, server->abortInputCount);
+}
+
 TEST_F(VirtualTerminalServerOpenInputTest, InputOpenedWhileThePoolParsesIsKept)
 {
 	open_input(20);
