@@ -2985,3 +2985,70 @@ TEST_F(CoreTest, ReceivedFrameWithOurAddressIsAnAddressViolation)
 	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
 	CANHardwareInterface::stop();
 }
+
+TEST_F(CoreTest, OwnGlobalRequestIsAnsweredOnce)
+{
+	start_virtual_can();
+	VirtualCANPlugin plugin;
+	plugin.open();
+	const auto internalECU = claim_address_now(0x56, time_source);
+	const auto protocol = internalECU->get_pgn_request_protocol().lock();
+	ASSERT_NE(nullptr, protocol);
+	requestDestinations.clear();
+	EXPECT_TRUE(protocol->register_pgn_request_callback(0xFF08, record_request_destination, nullptr));
+
+	EXPECT_TRUE(ParameterGroupNumberRequestProtocol::request_parameter_group_number(0xFF08, internalECU, nullptr));
+	time_source.update_for_ms(100);
+
+	EXPECT_EQ(1u, requestDestinations.size());
+
+	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
+	CANHardwareInterface::stop();
+}
+
+TEST_F(CoreTest, OwnGlobalRequestForAnUnknownPgnIsNotAcknowledged)
+{
+	start_virtual_can();
+	VirtualCANPlugin plugin;
+	plugin.open();
+	const auto internalECU = claim_address_now(0x57, time_source);
+	drain_frames(plugin);
+
+	EXPECT_TRUE(ParameterGroupNumberRequestProtocol::request_parameter_group_number(0xFF09, internalECU, nullptr));
+	time_source.update_for_ms(100);
+
+	std::vector<std::uint32_t> sentIdentifiers;
+	CANMessageFrame frame;
+	while (!plugin.get_queue_empty())
+	{
+		plugin.read_frame(frame);
+		sentIdentifiers.push_back(frame.identifier);
+	}
+	EXPECT_EQ(std::vector<std::uint32_t>({ 0x18EAFF57 }), sentIdentifiers); // Only the request itself
+
+	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
+	CANHardwareInterface::stop();
+}
+
+TEST_F(CoreTest, OwnRequestToOneAddressIsNotLoopedBack)
+{
+	start_virtual_can();
+	VirtualCANPlugin plugin;
+	plugin.open();
+	const auto requester = claim_address_now(0x58, time_source);
+	const auto responder = claim_address_now(0x59, time_source);
+	const auto protocol = responder->get_pgn_request_protocol().lock();
+	ASSERT_NE(nullptr, protocol);
+	requestDestinations.clear();
+	EXPECT_TRUE(protocol->register_pgn_request_callback(0xFF0A, record_request_destination, nullptr));
+
+	EXPECT_TRUE(ParameterGroupNumberRequestProtocol::request_parameter_group_number(0xFF0A, requester, responder));
+	time_source.update_for_ms(100);
+
+	EXPECT_EQ(1u, count_frames_with_identifier(plugin, 0x18EA5958));
+	EXPECT_TRUE(requestDestinations.empty());
+
+	CANNetworkManager::CANNetwork.deactivate_control_function(requester);
+	CANNetworkManager::CANNetwork.deactivate_control_function(responder);
+	CANHardwareInterface::stop();
+}

@@ -513,11 +513,13 @@ namespace isobus
 				transmittedMessageQueue.push(message);
 			}
 
-			// We need to receive manual requests for the address claim PGN.
+			// A global request is also answered by the device that sent it, so we need to receive our own.
+			// Requests for the address claim PGN are received whatever their destination.
 			if ((CANIdentifier::Type::Extended == message->get_identifier().get_identifier_type()) &&
 			    (static_cast<std::uint32_t>(CANLibParameterGroupNumber::ParameterGroupNumberRequest) == message->get_identifier().get_parameter_group_number()) &&
 			    (3 == message->get_data_length()) &&
-			    (static_cast<std::uint32_t>(CANLibParameterGroupNumber::AddressClaim) == message->get_data_custom_length(0, 24)))
+			    (message->is_broadcast() ||
+			     (static_cast<std::uint32_t>(CANLibParameterGroupNumber::AddressClaim) == message->get_data_custom_length(0, 24))))
 			{
 				receivedMessageQueue.push(std::move(message));
 			}
