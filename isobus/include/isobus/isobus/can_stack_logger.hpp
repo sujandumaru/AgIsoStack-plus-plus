@@ -59,15 +59,15 @@ namespace isobus
 		template<typename... Args>
 		static void CAN_stack_log(LoggingLevel level, const std::string &format, Args... args)
 		{
-			int size_s = std::snprintf(nullptr, 0, format.c_str(), args...) + 1; // Extra space for '\0'
-			if (size_s > 0)
+			const int length = std::snprintf(nullptr, 0, format.c_str(), args...);
+			if (length >= 0)
 			{
-				auto size = static_cast<std::size_t>(size_s);
+				const auto size = static_cast<std::size_t>(length) + 1; // Extra space for '\0'
 				std::unique_ptr<char[]> buf(new char[size]);
 				std::snprintf(buf.get(), size, format.c_str(), args...);
 				CAN_stack_log(level, std::string(buf.get(), buf.get() + size - 1)); // We don't want the '\0' inside
 			}
-			else if (size_s < 0)
+			else
 			{
 				CAN_stack_log(level, format); // If snprintf had some error, at least print the format string
 			}

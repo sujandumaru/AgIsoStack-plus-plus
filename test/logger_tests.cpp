@@ -47,6 +47,15 @@ protected:
 	int argumentEvaluations = 0;
 };
 
+TEST_F(LoggerTest, MessageThatCannotBeFormattedIsLoggedAsItsFormatString)
+{
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	// The C locale has no such character, so snprintf fails
+	LOG_INFO("[Test]: %ls", L"\u20AC");
+	EXPECT_EQ(std::vector<std::string>{ "[Test]: %ls" }, logger.logged);
+}
+
 TEST_F(LoggerTest, DroppedLogDoesNotEvaluateArguments)
 {
 	CANStackLogger::set_can_stack_logger_sink(nullptr);
