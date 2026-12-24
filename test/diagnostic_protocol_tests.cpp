@@ -2321,6 +2321,26 @@ public:
 	std::unique_ptr<DiagnosticProtocol> protocol;
 	CANMessageFrame receivedFrame = {};
 	DiagnosticProtocol::DiagnosticTroubleCode dtc = DiagnosticProtocol::DiagnosticTroubleCode(1234, DiagnosticProtocol::FailureModeIdentifier::ConditionExists, DiagnosticProtocol::LampStatus::None);
+
+protected:
+	void request_dm22_clear(std::shared_ptr<ControlFunction> requester, std::uint8_t suspectParameterNumber)
+	{
+		CANNetworkManager::CANNetwork.process_receive_can_message_frame(test_helpers::create_message_frame(6, 0xC300, internalECU, requester, { 0x11, 0xFF, 0xFF, 0xFF, 0xFF, suspectParameterNumber, 0x00, 0x1F }));
+		CANNetworkManager::CANNetwork.update();
+	}
+
+	static void lose_address(std::shared_ptr<ControlFunction> controlFunction)
+	{
+		constexpr std::uint32_t CANNOT_CLAIM_IDENTIFIER = 0x18EEFFFE;
+		CANMessageFrame cannotClaim = test_helpers::create_message_frame_raw(CANNOT_CLAIM_IDENTIFIER, { 0, 0, 0, 0, 0, 0, 0, 0 });
+		const std::uint64_t name = controlFunction->get_NAME().get_full_name();
+		for (std::uint8_t i = 0; i < CAN_DATA_LENGTH; i++)
+		{
+			cannotClaim.data[i] = static_cast<std::uint8_t>(name >> (8 * i));
+		}
+		CANNetworkManager::CANNetwork.process_receive_can_message_frame(cannotClaim);
+		EXPECT_FALSE(controlFunction->get_address_valid());
+	}
 };
 
 TEST_F(DiagnosticProtocolTroubleCodeTest, PreviouslyActiveListOfSixtyFourCodesIsSentWhole)
@@ -2504,6 +2524,53 @@ TEST_F(DiagnosticProtocolTroubleCodeTest, DM22ClearOfLastCodeSendsDM1WithNoFault
 	advance_ms(1001);
 
 	expect_dm1_with_no_faults();
+}
+
+TEST_F(DiagnosticProtocolTroubleCodeTest, DM22ReplyIsSentWhenALaterRequesterLosesItsAddress)
+{
+	auto laterRequester = test_helpers::force_claim_partnered_control_function(0xC3, 0);
+	drain_frames();
+	request_dm22_clear(partneredECU, 1);
+	request_dm22_clear(laterRequester, 2);
+	lose_address(laterRequester);
+
+	advance_ms(5);
+
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(partneredECU->get_address(), CANIdentifier(receivedFrame.identifier).get_destination_address());
+	EXPECT_EQ(1, receivedFrame.data[5]);
+}
+
+TEST_F(DiagnosticProtocolTroubleCodeTest, DM22RequestsFromOneDeviceAreAnsweredInTheirOrder)
+{
+	drain_frames();
+	request_dm22_clear(partneredECU, 1);
+	request_dm22_clear(partneredECU, 2);
+
+	advance_ms(5);
+
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(1, receivedFrame.data[5]);
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(2, receivedFrame.data[5]);
+}
+
+TEST_F(DiagnosticProtocolTroubleCodeTest, DM22RepliesThatFailToSendAreRetriedInTheirOrder)
+{
+	drain_frames();
+	request_dm22_clear(partneredECU, 1);
+	request_dm22_clear(partneredECU, 2);
+	transmittingPlugin->close();
+	advance_ms(5);
+	EXPECT_FALSE(read_frame_with_pgn(0xC300));
+
+	transmittingPlugin->open();
+	advance_ms(5);
+
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(1, receivedFrame.data[5]);
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(2, receivedFrame.data[5]);
 }
 
 TEST_F(DiagnosticProtocolTroubleCodeTest, ClearingAllCodesWhileSuspendedSendsDM1WithNoFaultsAfterResume)

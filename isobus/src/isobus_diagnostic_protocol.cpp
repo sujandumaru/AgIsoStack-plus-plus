@@ -1186,64 +1186,65 @@ namespace isobus
 	bool DiagnosticProtocol::process_all_dm22_responses()
 	{
 		LOCK_GUARD(Mutex, dtcMutex);
-		bool retVal = false;
+		auto response = dm22ResponseQueue.begin();
 
-		if (!dm22ResponseQueue.empty())
+		while (dm22ResponseQueue.end() != response)
 		{
-			std::size_t numberOfMessage = dm22ResponseQueue.size();
+			std::array<std::uint8_t, CAN_DATA_LENGTH> buffer;
+			const DM22Data &currentMessageData = *response;
 
-			for (std::size_t i = 0; i < numberOfMessage; i++)
+			if (currentMessageData.nack)
 			{
-				std::array<std::uint8_t, CAN_DATA_LENGTH> buffer;
-				DM22Data currentMessageData = dm22ResponseQueue.back();
-
-				if (currentMessageData.nack)
+				if (currentMessageData.clearActive)
 				{
-					if (currentMessageData.clearActive)
-					{
-						buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::NegativeAcknowledgeOfActiveDTCClear);
-						buffer[1] = currentMessageData.nackIndicator;
-					}
-					else
-					{
-						buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::NegativeAcknowledgeOfPreviouslyActiveDTCClear);
-						buffer[1] = currentMessageData.nackIndicator;
-					}
+					buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::NegativeAcknowledgeOfActiveDTCClear);
+					buffer[1] = currentMessageData.nackIndicator;
 				}
 				else
 				{
-					if (currentMessageData.clearActive)
-					{
-						buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::PositiveAcknowledgeOfActiveDTCClear);
-						buffer[1] = 0xFF;
-					}
-					else
-					{
-						buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::PositiveAcknowledgeOfPreviouslyActiveDTCClear);
-						buffer[1] = 0xFF;
-					}
-				}
-
-				buffer[2] = 0xFF;
-				buffer[3] = 0xFF;
-				buffer[4] = 0xFF;
-				buffer[5] = static_cast<std::uint8_t>(currentMessageData.suspectParameterNumber & 0xFF);
-				buffer[6] = static_cast<std::uint8_t>((currentMessageData.suspectParameterNumber >> 8) & 0xFF);
-				buffer[7] = static_cast<std::uint8_t>(((currentMessageData.suspectParameterNumber >> 16) << 5) & 0xE0);
-				buffer[7] |= (currentMessageData.failureModeIdentifier & 0x1F);
-
-				retVal = CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22),
-				                                                        buffer.data(),
-				                                                        static_cast<std::uint32_t>(buffer.size()),
-				                                                        myControlFunction,
-				                                                        currentMessageData.destination);
-				if (retVal)
-				{
-					dm22ResponseQueue.pop_back();
+					buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::NegativeAcknowledgeOfPreviouslyActiveDTCClear);
+					buffer[1] = currentMessageData.nackIndicator;
 				}
 			}
+			else
+			{
+				if (currentMessageData.clearActive)
+				{
+					buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::PositiveAcknowledgeOfActiveDTCClear);
+					buffer[1] = 0xFF;
+				}
+				else
+				{
+					buffer[0] = static_cast<std::uint8_t>(DM22ControlByte::PositiveAcknowledgeOfPreviouslyActiveDTCClear);
+					buffer[1] = 0xFF;
+				}
+			}
+
+			buffer[2] = 0xFF;
+			buffer[3] = 0xFF;
+			buffer[4] = 0xFF;
+			buffer[5] = static_cast<std::uint8_t>(currentMessageData.suspectParameterNumber & 0xFF);
+			buffer[6] = static_cast<std::uint8_t>((currentMessageData.suspectParameterNumber >> 8) & 0xFF);
+			buffer[7] = static_cast<std::uint8_t>(((currentMessageData.suspectParameterNumber >> 16) << 5) & 0xE0);
+			buffer[7] |= (currentMessageData.failureModeIdentifier & 0x1F);
+
+			const bool sent = CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22),
+			                                                                 buffer.data(),
+			                                                                 static_cast<std::uint32_t>(buffer.size()),
+			                                                                 myControlFunction,
+			                                                                 currentMessageData.destination);
+			const bool requesterIsGone = (nullptr != currentMessageData.destination) && (!currentMessageData.destination->get_address_valid());
+
+			if (sent || requesterIsGone)
+			{
+				response = dm22ResponseQueue.erase(response);
+			}
+			else
+			{
+				++response;
+			}
 		}
-		return retVal;
+		return dm22ResponseQueue.empty();
 	}
 
 	void DiagnosticProtocol::process_message(const CANMessage &message)
