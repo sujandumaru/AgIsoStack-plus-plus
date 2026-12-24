@@ -364,6 +364,12 @@ namespace isobus
 			return false;
 		}
 
+		if (frame.dataLength > CAN_DATA_LENGTH)
+		{
+			LOG_ERROR("[HardwareInterface] Cannot transmit message with " + to_string(static_cast<int>(frame.dataLength)) + " data bytes, because a CAN frame holds at most 8.");
+			return false;
+		}
+
 		const std::unique_ptr<CANHardware> &channel = hardwareChannels[frame.channel];
 		if (nullptr == channel->frameHandler)
 		{

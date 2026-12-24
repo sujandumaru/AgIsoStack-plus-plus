@@ -721,6 +721,20 @@ TEST(HARDWARE_INTERFACE_TESTS, ReceivedFrameLengthIsLimitedToEightBytes)
 	EXPECT_EQ(std::vector<std::uint8_t>({ 1, 2, 3, 4, 5, 6, 7, 8 }), std::vector<std::uint8_t>(std::begin(frame.data), std::end(frame.data)));
 }
 
+TEST(HARDWARE_INTERFACE_TESTS, FrameLongerThanEightBytesIsNotTransmitted)
+{
+	CANHardwareInterface::set_number_of_can_channels(1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<VirtualCANPlugin>());
+	CANHardwareInterface::start(false);
+
+	CANMessageFrame frame = {};
+	frame.identifier = 0x615;
+	frame.dataLength = 9;
+	EXPECT_FALSE(CANHardwareInterface::transmit_can_frame(frame));
+
+	CANHardwareInterface::stop();
+}
+
 TEST(HARDWARE_INTERFACE_TESTS, ChannelWithoutADriverIsNotAStartFailure)
 {
 	CANHardwareInterface::set_number_of_can_channels(2);
