@@ -10,6 +10,7 @@
 #ifndef MAC_CAN_PCAN_PLUGIN_HPP
 #define MAC_CAN_PCAN_PLUGIN_HPP
 
+#include <atomic>
 #include <string>
 
 #include "isobus/hardware_integration/PCBUSB.h"
@@ -64,7 +65,7 @@ namespace isobus
 
 	private:
 		TPCANHandle handle; ///< The handle as defined in the PCAN driver API
-		TPCANStatus openResult; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
+		std::atomic<TPCANStatus> openResult; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
 		std::string lastError; ///< Why the last open() failed
 	};
 }

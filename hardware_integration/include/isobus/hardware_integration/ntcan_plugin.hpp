@@ -12,6 +12,7 @@
 #ifndef NTCAN_PLUGIN_HPP
 #define NTCAN_PLUGIN_HPP
 
+#include <atomic>
 #include <string>
 #include "ntcan.h"
 
@@ -68,8 +69,8 @@ namespace isobus
 		int baudrate; ///< The baudrate to use for the CAN connection.
 		std::uint64_t timestampFreq; ///< The frequency of the timestamp
 		std::uint64_t timestampOffset; ///< The offset of the timestamps
-		NTCAN_HANDLE handle = NTCAN_NO_HANDLE; ///< The handle as defined in the NTCAN driver API
-		NTCAN_RESULT openResult = NTCAN_SUCCESS; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
+		std::atomic<NTCAN_HANDLE> handle = { NTCAN_NO_HANDLE }; ///< The handle as defined in the NTCAN driver API
+		std::atomic<NTCAN_RESULT> openResult = { NTCAN_SUCCESS }; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
 	};
 }
 

@@ -11,6 +11,7 @@
 #ifndef PCAN_BASIC_WINDOWS_PLUGIN_HPP
 #define PCAN_BASIC_WINDOWS_PLUGIN_HPP
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -85,7 +86,7 @@ namespace isobus
 
 	private:
 		TPCANHandle handle; ///< The handle as defined in the PCAN driver API
-		TPCANStatus openResult; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
+		std::atomic<TPCANStatus> openResult; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
 		std::string lastError; ///< Why the last open() failed
 	};
 }

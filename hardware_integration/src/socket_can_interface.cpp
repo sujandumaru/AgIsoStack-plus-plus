@@ -72,8 +72,12 @@ namespace isobus
 
 	void SocketCANInterface::close()
 	{
-		::close(fileDescriptor);
-		fileDescriptor = -1;
+		// The receiving and the transmitting thread can both find the interface down, but only one may close the descriptor
+		const int closingDescriptor = fileDescriptor.exchange(-1);
+		if (-1 != closingDescriptor)
+		{
+			::close(closingDescriptor);
+		}
 	}
 
 	void SocketCANInterface::open()

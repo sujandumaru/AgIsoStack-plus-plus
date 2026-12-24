@@ -122,15 +122,17 @@ namespace isobus
 		if (!get_is_valid())
 		{
 			UCANRET result = USBCAN_SUCCESSFUL;
+			std::uint8_t newHandle = USBCAN_INVALID_HANDLE;
 
 			if (0 == serialNumber)
 			{
-				result = UcanInitHardwareEx(&handle, channelIndex, NULL, this);
+				result = UcanInitHardwareEx(&newHandle, channelIndex, NULL, this);
 			}
 			else
 			{
-				result = UcanInitHardwareEx2(&handle, serialNumber, NULL, this);
+				result = UcanInitHardwareEx2(&newHandle, serialNumber, NULL, this);
 			}
+			handle = newHandle;
 			openResult = (USBCAN_SUCCESSFUL == result);
 
 			if (openResult && (USBCAN_INVALID_HANDLE != handle))

@@ -20,6 +20,7 @@
 namespace isobus
 {
 	std::unique_ptr<InnoMakerUsb2CanLib> InnoMakerUSB2CANWindowsPlugin::driverInstance = nullptr;
+	Mutex InnoMakerUSB2CANWindowsPlugin::driverInstanceMutex;
 
 	InnoMakerUSB2CANWindowsPlugin::InnoMakerUSB2CANWindowsPlugin(int channel, Baudrate baudrate) :
 	  channel(channel),
@@ -45,6 +46,7 @@ namespace isobus
 
 	bool InnoMakerUSB2CANWindowsPlugin::get_is_valid() const
 	{
+		LOCK_GUARD(Mutex, driverInstanceMutex);
 		const InnoMakerUsb2CanLib::InnoMakerDevice *device = get_device();
 
 		return (nullptr != device) && device->isOpen;
@@ -52,6 +54,7 @@ namespace isobus
 
 	void InnoMakerUSB2CANWindowsPlugin::close()
 	{
+		LOCK_GUARD(Mutex, driverInstanceMutex);
 		InnoMakerUsb2CanLib::InnoMakerDevice *device = get_device();
 
 		if (nullptr != device && device->isOpen)
@@ -81,6 +84,7 @@ namespace isobus
 
 	void InnoMakerUSB2CANWindowsPlugin::open()
 	{
+		LOCK_GUARD(Mutex, driverInstanceMutex);
 		lastError.clear();
 
 		// close() destroys the driver once the last channel closes, so it cannot only be created in the constructor

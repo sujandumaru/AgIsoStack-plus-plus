@@ -19,6 +19,7 @@
 #include "isobus/hardware_integration/can_hardware_plugin.hpp"
 #include "isobus/isobus/can_hardware_abstraction.hpp"
 #include "isobus/isobus/can_message_frame.hpp"
+#include "isobus/utility/thread_synchronization.hpp"
 
 namespace isobus
 {
@@ -98,6 +99,7 @@ namespace isobus
 		static constexpr std::uint32_t CAN_EFF_MASK = 0x1FFFFFFF; ///< The mask for extended frames
 
 		static std::unique_ptr<InnoMakerUsb2CanLib> driverInstance; ///< The driver itself
+		static Mutex driverInstanceMutex; ///< Mutex to protect `driverInstance` from a validity check on another thread while a plugin opens or closes
 		const int channel; ///< Stores the channel associated with this object
 		const std::uint32_t baudrate; ///< Stores the baud rate associated with this object
 		std::unique_ptr<InnoMakerUsb2CanLib::innomaker_can> txContexts; ///< Stores Tx tickets for the driver

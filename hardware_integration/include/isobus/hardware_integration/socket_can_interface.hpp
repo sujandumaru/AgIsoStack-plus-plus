@@ -10,6 +10,7 @@
 #ifndef SOCKET_CAN_INTERFACE_HPP
 #define SOCKET_CAN_INTERFACE_HPP
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -101,7 +102,7 @@ namespace isobus
 		std::string name; ///< The device name
 		std::string lastError; ///< Why the socket last failed, read by other threads
 		mutable Mutex lastErrorMutex; ///< Protects `lastError`
-		int fileDescriptor; ///< File descriptor for the socket
+		std::atomic<int> fileDescriptor; ///< File descriptor for the socket, checked by other threads while it closes
 	};
 }
 #endif // SOCKET_CAN_INTERFACE_HPP

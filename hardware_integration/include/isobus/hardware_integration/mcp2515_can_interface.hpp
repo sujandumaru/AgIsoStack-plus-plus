@@ -9,6 +9,7 @@
 #ifndef MCP2515_CAN_INTERFACE_HPP
 #define MCP2515_CAN_INTERFACE_HPP
 
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -182,7 +183,7 @@ namespace isobus
 		const std::uint8_t cfg1; ///< Configuration value for CFG1 register
 		const std::uint8_t cfg2; ///< Configuration value for CFG2 register
 		const std::uint8_t cfg3; ///< Configuration value for CFG3 register
-		bool initialized = false; ///< If the mcp2515 has been initialized and no errors have occurred
+		std::atomic_bool initialized = { false }; ///< If the mcp2515 has been initialized and no errors have occurred
 	};
 }
 #endif // MCP2515_CAN_INTERFACE_HPP

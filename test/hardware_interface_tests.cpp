@@ -815,6 +815,33 @@ TEST(HARDWARE_INTERFACE_TESTS, SocketCANNameOver15CharactersIsRefused)
 	EXPECT_FALSE(tooLong.get_is_valid());
 	EXPECT_NE(std::string::npos, tooLong.get_last_error().find("longer than 15 characters"));
 }
+
+#if !defined CAN_STACK_DISABLE_THREADS && !defined ARDUINO
+TEST(HARDWARE_INTERFACE_TESTS, SocketCANValidityCanBeCheckedWhileItOpensAndCloses)
+{
+	SocketCANInterface missing("agisonotreal0");
+
+	std::atomic_bool keepChecking = { true };
+	std::atomic<std::uint32_t> checks = { 0 };
+	std::thread checker([&missing, &keepChecking, &checks]() {
+		while (keepChecking)
+		{
+			missing.get_is_valid();
+			checks++;
+		}
+	});
+
+	for (std::uint32_t i = 0; (i < 20) || (0 == checks); i++)
+	{
+		missing.open();
+		missing.close();
+	}
+
+	keepChecking = false;
+	checker.join();
+	EXPECT_FALSE(missing.get_is_valid());
+}
+#endif
 #endif
 
 TEST(HARDWARE_INTERFACE_TESTS, VectorASCLoggerRemovesItsListenersOnDestruction)

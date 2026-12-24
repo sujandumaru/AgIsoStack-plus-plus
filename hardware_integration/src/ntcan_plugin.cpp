@@ -65,7 +65,9 @@ namespace isobus
 		std::int32_t txTimeOut = 100;
 		std::int32_t rxTimeOut = 1000;
 
-		openResult = canOpen(net, mode, txQueueSize, rxQueueSize, txTimeOut, rxTimeOut, &handle);
+		NTCAN_HANDLE newHandle = NTCAN_NO_HANDLE;
+		openResult = canOpen(net, mode, txQueueSize, rxQueueSize, txTimeOut, rxTimeOut, &newHandle);
+		handle = newHandle;
 
 		if (NTCAN_SUCCESS != openResult)
 		{

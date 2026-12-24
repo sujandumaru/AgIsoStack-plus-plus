@@ -11,6 +11,8 @@
 #ifndef SYS_TEC_WINDOWS_PLUGIN_HPP
 #define SYS_TEC_WINDOWS_PLUGIN_HPP
 
+#include <atomic>
+
 #include "isobus/hardware_integration/can_hardware_plugin.hpp"
 #include "isobus/isobus/can_hardware_abstraction.hpp"
 #include "isobus/isobus/can_message_frame.hpp"
@@ -73,8 +75,8 @@ namespace isobus
 		std::uint32_t serialNumber = 0; ///< The serial number to connect to, or 0 if not used
 		std::uint16_t baudrateConstant = USBCAN_BAUD_250kBit; ///< The constant used to configure the adapter's baudrate
 		std::uint8_t channelIndex = 0; ///< The channel for the device, used if you have a multi-channel device
-		std::uint8_t handle = USBCAN_INVALID_HANDLE; ///< The handle for the device, used to interact with the DLL
-		bool openResult = false; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
+		std::atomic<std::uint8_t> handle = { USBCAN_INVALID_HANDLE }; ///< The handle for the device, used to interact with the DLL
+		std::atomic_bool openResult = { false }; ///< Stores the result of the call to begin CAN communication. Used for is_valid check later.
 		std::string lastError; ///< Why the last open() failed
 	};
 }
