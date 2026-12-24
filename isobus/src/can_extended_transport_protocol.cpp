@@ -595,36 +595,43 @@ namespace isobus
 			return false;
 		}
 		else if ((nullptr == source) || (!source->get_address_valid()) ||
-		         (nullptr == destination) || (!destination->get_address_valid()) ||
-		         has_session(source, destination))
+		         (nullptr == destination) || (!destination->get_address_valid()))
 		{
-			// Invalid source/destination or already have a session for this source and destination
+			// Invalid source/destination
 			return false;
 		}
 
-		// We can handle this message! If we only have a view of the data, let's clone the data,
-		// so we don't have to worry about it being deleted.
-		data = data->copy_if_not_owned(std::move(data));
-		auto dataLength = static_cast<std::uint32_t>(data->size());
+		std::shared_ptr<ExtendedTransportProtocolSession> session;
+		{
+			// One lock for the duplicate check and the push, so two threads can't open the same session
+			LOCK_GUARD(Mutex, activeSessionsMutex);
+			if (std::any_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<ExtendedTransportProtocolSession> &activeSession) {
+				    return activeSession->matches(source, destination);
+			    }))
+			{
+				return false;
+			}
 
-		auto session = std::make_shared<ExtendedTransportProtocolSession>(ExtendedTransportProtocolSession::Direction::Transmit,
-		                                                                  std::move(data),
-		                                                                  parameterGroupNumber,
-		                                                                  dataLength,
-		                                                                  source,
-		                                                                  destination,
-		                                                                  sessionCompleteCallback,
-		                                                                  parentPointer);
-		session->set_state(StateMachineState::SendRequestToSend);
+			// We can handle this message! If we only have a view of the data, let's clone the data,
+			// so we don't have to worry about it being deleted.
+			data = data->copy_if_not_owned(std::move(data));
+			const auto dataLength = static_cast<std::uint32_t>(data->size());
+
+			session = std::make_shared<ExtendedTransportProtocolSession>(ExtendedTransportProtocolSession::Direction::Transmit,
+			                                                             std::move(data),
+			                                                             parameterGroupNumber,
+			                                                             dataLength,
+			                                                             source,
+			                                                             destination,
+			                                                             sessionCompleteCallback,
+			                                                             parentPointer);
+			session->set_state(StateMachineState::SendRequestToSend);
+			activeSessions.push_back(session);
+		}
 		LOG_DEBUG("[ETP]: New tx session for 0x%05X. Source: %hu, destination: %hu",
 		          parameterGroupNumber,
 		          source->get_address(),
 		          destination->get_address());
-
-		{
-			LOCK_GUARD(Mutex, activeSessionsMutex);
-			activeSessions.push_back(session);
-		}
 
 		update_state_machine(session);
 		return true;

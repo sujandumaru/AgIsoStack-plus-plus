@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <future>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -18,7 +19,20 @@ using namespace isobus;
 
 class ExtendedTransportProtocolTest : public AgIsoStackTestFixture
 {
-	// Wrapper to give tests a more meaningful name - no content.
+protected:
+	static bool transmit_when_all_are_ready(ExtendedTransportProtocolManager &manager,
+	                                        std::atomic<int> &threadsNotReady,
+	                                        const std::shared_ptr<ControlFunction> &source,
+	                                        const std::shared_ptr<ControlFunction> &destination)
+	{
+		std::unique_ptr<CANMessageData> data(new CANMessageDataVector(2000));
+		threadsNotReady--;
+		while (0 < threadsNotReady)
+		{
+			std::this_thread::yield();
+		}
+		return manager.protocol_transmit_message(0xFEEB, data, source, destination, nullptr, nullptr);
+	}
 };
 
 // A transmit started on one thread while update() runs on another, as an application thread does
@@ -76,6 +90,24 @@ TEST_F(ExtendedTransportProtocolTest, TransmitFromAnotherThreadSendsOneRequestTo
 	for (const auto &entry : requestsToSend)
 	{
 		EXPECT_EQ(entry.second, 1) << "receiver 0x" << std::hex << static_cast<int>(entry.first);
+	}
+}
+
+TEST_F(ExtendedTransportProtocolTest, SimultaneousTransmitsForTheSamePairOpenOneSession)
+{
+	constexpr int ROUNDS = 500;
+	auto originator = test_helpers::create_mock_internal_control_function(0x0C);
+	auto receiver = test_helpers::create_mock_control_function(0x0D);
+	auto sendFrameCallback = [](std::uint32_t, CANDataSpan, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) { return true; };
+	CANNetworkConfiguration configuration;
+
+	for (int round = 0; round < ROUNDS; round++)
+	{
+		ExtendedTransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+		std::atomic<int> threadsNotReady{ 2 };
+		auto otherTransmit = std::async(std::launch::async, transmit_when_all_are_ready, std::ref(manager), std::ref(threadsNotReady), originator, receiver);
+		const bool accepted = transmit_when_all_are_ready(manager, threadsNotReady, originator, receiver);
+		EXPECT_NE(accepted, otherTransmit.get()) << "round " << round; // Exactly one of the two
 	}
 }
 

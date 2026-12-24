@@ -693,30 +693,43 @@ namespace isobus
 			// Invalid message length
 			return false;
 		}
-		else if ((nullptr == source) || (!source->get_address_valid()) || has_session(source, destination))
+		else if ((nullptr == source) || (!source->get_address_valid()))
 		{
 			return false;
 		}
 
-		// We can handle this message! If we only have a view of the data, let's clone the data,
-		// so we don't have to worry about it being deleted.
-		data = data->copy_if_not_owned(std::move(data));
-		auto dataLength = static_cast<std::uint16_t>(data->size());
+		std::shared_ptr<TransportProtocolSession> session;
+		{
+			// One lock for the duplicate check and the push, so two threads can't open the same session
+			LOCK_GUARD(Mutex, activeSessionsMutex);
+			if (std::any_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<TransportProtocolSession> &activeSession) {
+				    return activeSession->matches(source, destination);
+			    }))
+			{
+				return false;
+			}
 
-		auto session = std::make_shared<TransportProtocolSession>(TransportProtocolSession::Direction::Transmit,
-		                                                          std::move(data),
-		                                                          parameterGroupNumber,
-		                                                          dataLength,
-		                                                          configuration->get_number_of_packets_per_cts_message(),
-		                                                          source,
-		                                                          destination,
-		                                                          sessionCompleteCallback,
-		                                                          parentPointer);
+			// We can handle this message! If we only have a view of the data, let's clone the data,
+			// so we don't have to worry about it being deleted.
+			data = data->copy_if_not_owned(std::move(data));
+			const auto dataLength = static_cast<std::uint16_t>(data->size());
+
+			session = std::make_shared<TransportProtocolSession>(TransportProtocolSession::Direction::Transmit,
+			                                                     std::move(data),
+			                                                     parameterGroupNumber,
+			                                                     dataLength,
+			                                                     configuration->get_number_of_packets_per_cts_message(),
+			                                                     source,
+			                                                     destination,
+			                                                     sessionCompleteCallback,
+			                                                     parentPointer);
+			session->set_state(session->is_broadcast() ? StateMachineState::SendBroadcastAnnounce : StateMachineState::SendRequestToSend);
+			activeSessions.push_back(session);
+		}
 
 		if (session->is_broadcast())
 		{
 			// Broadcast message
-			session->set_state(StateMachineState::SendBroadcastAnnounce);
 			LOG_DEBUG("[TP]: New broadcast tx session for 0x%05X. Source: %hu",
 			          parameterGroupNumber,
 			          source->get_address());
@@ -724,16 +737,10 @@ namespace isobus
 		else
 		{
 			// Destination specific message
-			session->set_state(StateMachineState::SendRequestToSend);
 			LOG_DEBUG("[TP]: New tx session for 0x%05X. Source: %hu, destination: %hu",
 			          parameterGroupNumber,
 			          source->get_address(),
 			          destination->get_address());
-		}
-
-		{
-			LOCK_GUARD(Mutex, activeSessionsMutex);
-			activeSessions.push_back(session);
 		}
 
 		update_state_machine(session);
