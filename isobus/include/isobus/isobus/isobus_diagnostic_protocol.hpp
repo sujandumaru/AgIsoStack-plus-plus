@@ -530,7 +530,8 @@ namespace isobus
 
 		/// @brief Processes any DM22 responses from the queue
 		/// @details We queue responses so that we can do Tx retries if needed.
-		/// Each response is tried once, oldest first. One whose requester no longer has a valid address is dropped.
+		/// Each response is tried once, oldest first, but not before an earlier one to the same device.
+		/// One whose requester no longer has a valid address is dropped.
 		/// @returns true if queue was completely processed, false if messages remain that could not be sent
 		bool process_all_dm22_responses();
 

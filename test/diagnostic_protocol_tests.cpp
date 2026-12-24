@@ -2235,6 +2235,31 @@ TEST_F(DiagnosticProtocolTest, ComplianceCertificationAndDiagnosticProtocolIdent
 	CANNetworkManager::CANNetwork.deactivate_control_function(TestInternalECU);
 }
 
+/// @brief A virtual CAN plugin that can refuse one frame, like a transmit queue that is full for a moment
+class RefusingCANPlugin : public VirtualCANPlugin
+{
+public:
+	/// @brief Refuses the next frame that the calling thread sends
+	void refuse_next_frame()
+	{
+		sendingThread = std::this_thread::get_id();
+		refuseNextFrame = true;
+	}
+
+	/// @brief Returns if a frame can be sent or received
+	/// @returns `false` once after `refuse_next_frame()`, otherwise `true` if connected
+	bool get_is_valid() const override
+	{
+		// The receive thread asks as well, and must not use up the refusal
+		const bool refuse = refuseNextFrame && (std::this_thread::get_id() == sendingThread) && refuseNextFrame.exchange(false);
+		return (!refuse) && VirtualCANPlugin::get_is_valid();
+	}
+
+private:
+	std::thread::id sendingThread; ///< The thread whose frame is refused
+	mutable std::atomic<bool> refuseNextFrame = { false }; ///< Set while a frame is still to be refused
+};
+
 class DiagnosticProtocolTroubleCodeTest : public DiagnosticProtocolTest
 {
 public:
@@ -2359,7 +2384,7 @@ public:
 	}
 
 	VirtualCANPlugin testPlugin;
-	std::shared_ptr<VirtualCANPlugin> transmittingPlugin = std::make_shared<VirtualCANPlugin>();
+	std::shared_ptr<RefusingCANPlugin> transmittingPlugin = std::make_shared<RefusingCANPlugin>();
 	std::shared_ptr<InternalControlFunction> internalECU;
 	std::shared_ptr<PartneredControlFunction> partneredECU;
 	std::unique_ptr<DiagnosticProtocol> protocol;
@@ -2609,6 +2634,22 @@ TEST_F(DiagnosticProtocolTroubleCodeTest, DM22RepliesThatFailToSendAreRetriedInT
 	EXPECT_FALSE(read_frame_with_pgn(0xC300));
 
 	transmittingPlugin->open();
+	advance_ms(5);
+
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(1, receivedFrame.data[5]);
+	ASSERT_TRUE(read_frame_with_pgn(0xC300));
+	EXPECT_EQ(2, receivedFrame.data[5]);
+}
+
+TEST_F(DiagnosticProtocolTroubleCodeTest, DM22ReplyWaitsForAnEarlierOneToTheSameDevice)
+{
+	drain_frames();
+	request_dm22_clear(partneredECU, 1);
+	request_dm22_clear(partneredECU, 2);
+	transmittingPlugin->refuse_next_frame();
+	protocol->update();
+
 	advance_ms(5);
 
 	ASSERT_TRUE(read_frame_with_pgn(0xC300));

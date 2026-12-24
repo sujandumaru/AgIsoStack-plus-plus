@@ -1230,11 +1230,16 @@ namespace isobus
 			buffer[7] = static_cast<std::uint8_t>(((currentMessageData.suspectParameterNumber >> 16) << 5) & 0xE0);
 			buffer[7] |= (currentMessageData.failureModeIdentifier & 0x1F);
 
-			const bool sent = CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22),
-			                                                                 buffer.data(),
-			                                                                 static_cast<std::uint32_t>(buffer.size()),
-			                                                                 myControlFunction,
-			                                                                 currentMessageData.destination);
+			// What is still queued before this response could not be sent. One to the same device has to go out first.
+			const bool isWaiting = std::any_of(dm22ResponseQueue.begin(), response, [&currentMessageData](const DM22Data &earlier) {
+				return earlier.destination == currentMessageData.destination;
+			});
+			const bool sent = (!isWaiting) &&
+			  CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage22),
+			                                                 buffer.data(),
+			                                                 static_cast<std::uint32_t>(buffer.size()),
+			                                                 myControlFunction,
+			                                                 currentMessageData.destination);
 			const bool requesterIsGone = !currentMessageData.destination->get_address_valid();
 
 			if (sent || requesterIsGone)
