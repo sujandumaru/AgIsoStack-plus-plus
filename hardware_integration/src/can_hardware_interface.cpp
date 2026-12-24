@@ -8,6 +8,7 @@
 /// @copyright 2024 The Open-Agriculture Developers
 //================================================================================================
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
+#include "isobus/isobus/can_constants.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 #include "isobus/utility/system_timing.hpp"
 #include "isobus/utility/to_string.hpp"
@@ -98,9 +99,11 @@ namespace isobus
 	{
 		if ((nullptr != frameHandler) && frameHandler->get_is_valid() && (!receivedMessagesQueue.is_full()))
 		{
-			CANMessageFrame frame;
+			CANMessageFrame frame = {}; // Not every driver sets every field
 			if (frameHandler->read_frame(frame))
 			{
+				// Classical CAN allows a length code of 9 to 15 on the bus, which means 8 data bytes
+				frame.dataLength = std::min(frame.dataLength, CAN_DATA_LENGTH);
 				receivedMessagesQueue.push(frame);
 				return true; // Indicate that a frame was read
 			}

@@ -647,6 +647,80 @@ TEST(HARDWARE_INTERFACE_TESTS, OpenChannelKeepsWorkingWhenAnotherFailsToStart)
 	CANHardwareInterface::set_number_of_can_channels(1);
 }
 
+/// @brief A driver that receives the given frame once
+class SingleFramePlugin : public CANHardwarePlugin
+{
+public:
+	explicit SingleFramePlugin(const CANMessageFrame &frameToReceive) :
+	  receivedFrame(frameToReceive)
+	{
+	}
+	std::string get_name() const override
+	{
+		return "SingleFrame";
+	}
+	bool get_is_valid() const override
+	{
+		return true;
+	}
+	void close() override
+	{
+	}
+	void open() override
+	{
+	}
+	bool read_frame(CANMessageFrame &frame) override
+	{
+		if (isFrameRead)
+		{
+			return false;
+		}
+		frame = receivedFrame;
+		isFrameRead = true;
+		return true;
+	}
+	bool write_frame(const CANMessageFrame &) override
+	{
+		return false;
+	}
+	std::string get_last_error() const override
+	{
+		return "";
+	}
+
+private:
+	const CANMessageFrame receivedFrame;
+	bool isFrameRead = false;
+};
+
+TEST(HARDWARE_INTERFACE_TESTS, ReceivedFrameLengthIsLimitedToEightBytes)
+{
+	CANMessageFrame busFrame = {};
+	busFrame.identifier = 0x614;
+	busFrame.dataLength = 15; // Classical CAN allows a length code of 9 to 15, which means 8 data bytes
+	for (std::uint8_t i = 0; i < 8; i++)
+	{
+		busFrame.data[i] = i + 1;
+	}
+	CANHardwareInterface::set_number_of_can_channels(1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<SingleFramePlugin>(busFrame));
+
+	// The driver has its frame ready at once, so listen before the start
+	std::promise<CANMessageFrame> received;
+	std::future<CANMessageFrame> result = received.get_future();
+	CANHardwareInterface::get_can_frame_received_event_dispatcher().add_listener([&received](const CANMessageFrame &frame) {
+		received.set_value(frame);
+	});
+	CANHardwareInterface::start();
+	const std::future_status status = result.wait_for(std::chrono::seconds(5));
+	CANHardwareInterface::stop();
+
+	ASSERT_EQ(std::future_status::ready, status);
+	const CANMessageFrame frame = result.get();
+	EXPECT_EQ(8, frame.dataLength);
+	EXPECT_EQ(std::vector<std::uint8_t>({ 1, 2, 3, 4, 5, 6, 7, 8 }), std::vector<std::uint8_t>(std::begin(frame.data), std::end(frame.data)));
+}
+
 TEST(HARDWARE_INTERFACE_TESTS, ChannelWithoutADriverIsNotAStartFailure)
 {
 	CANHardwareInterface::set_number_of_can_channels(2);
