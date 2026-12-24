@@ -990,6 +990,7 @@ namespace isobus
 			const auto parameterGroupNumber = static_cast<std::uint32_t>(CANLibParameterGroupNumber::ControlFunctionFunctionalities);
 
 			auto &replyMutex = targetInterface->functionalitiesMutex;
+			(void)replyMutex; // Unused when threads are disabled
 			LOCK_GUARD(Mutex, replyMutex);
 			if (messageBuffer.size() <= CAN_DATA_LENGTH)
 			{
