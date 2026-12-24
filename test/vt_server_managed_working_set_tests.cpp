@@ -945,6 +945,65 @@ TEST(VirtualTerminalServerTest, StoredVersionHasTheCurrentStateOfTheObjects)
 	EXPECT_EQ(40, std::static_pointer_cast<ObjectPointer>(loaded.get_object_by_id(73))->get_value());
 }
 
+TEST(VirtualTerminalServerTest, StoredVersionLoadsAfterARawPictureReplacedAnEncodedOne)
+{
+	VirtualTerminalServerManagedWorkingSet workingSet;
+	// Picture graphic 76 of 4x2 pixels, run-length encoded in the first transfer and raw in the second
+	parse_pool(workingSet, { 0x4C, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::PictureGraphic), 0x04, 0x00, 0x04, 0x00, 0x02, 0x00, static_cast<std::uint8_t>(PictureGraphic::Format::EightBitColour), 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x04, 0x05, 0x04, 0x06 });
+	parse_pool(workingSet, { 0x4C, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::PictureGraphic), 0x04, 0x00, 0x04, 0x00, 0x02, 0x00, static_cast<std::uint8_t>(PictureGraphic::Format::EightBitColour), 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0x02, 0x01, 0x02, 0x01, 0x02 });
+	ASSERT_EQ(2U, workingSet.get_number_parsed_iop_files());
+
+	// Load Version parses the stored transfers joined together
+	auto stored = workingSet.get_iop_raw_data_with_current_state(0);
+	const auto storedSecondTransfer = workingSet.get_iop_raw_data_with_current_state(1);
+	stored.insert(stored.end(), storedSecondTransfer.begin(), storedSecondTransfer.end());
+
+	VirtualTerminalServerManagedWorkingSet loaded;
+	parse_pool(loaded, stored);
+	const auto picture = std::static_pointer_cast<PictureGraphic>(loaded.get_object_by_id(76));
+	ASSERT_NE(nullptr, picture);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 1, 2, 1, 2, 1, 2, 1, 2 }), picture->get_raw_data());
+}
+
+TEST(VirtualTerminalServerTest, StoredVersionLoadsAfterAnEncodedPictureReplacedARawOne)
+{
+	VirtualTerminalServerManagedWorkingSet workingSet;
+	// Picture graphic 76 of 4x2 pixels, raw in the first transfer and run-length encoded in the second
+	parse_pool(workingSet, { 0x4C, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::PictureGraphic), 0x04, 0x00, 0x04, 0x00, 0x02, 0x00, static_cast<std::uint8_t>(PictureGraphic::Format::EightBitColour), 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0x02, 0x01, 0x02, 0x01, 0x02 });
+	parse_pool(workingSet, { 0x4C, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::PictureGraphic), 0x04, 0x00, 0x04, 0x00, 0x02, 0x00, static_cast<std::uint8_t>(PictureGraphic::Format::EightBitColour), 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x04, 0x05, 0x04, 0x06 });
+	ASSERT_EQ(2U, workingSet.get_number_parsed_iop_files());
+
+	// Load Version parses the stored transfers joined together
+	auto stored = workingSet.get_iop_raw_data_with_current_state(0);
+	const auto storedSecondTransfer = workingSet.get_iop_raw_data_with_current_state(1);
+	stored.insert(stored.end(), storedSecondTransfer.begin(), storedSecondTransfer.end());
+
+	VirtualTerminalServerManagedWorkingSet loaded;
+	parse_pool(loaded, stored);
+	const auto picture = std::static_pointer_cast<PictureGraphic>(loaded.get_object_by_id(76));
+	ASSERT_NE(nullptr, picture);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 5, 5, 5, 5, 6, 6, 6, 6 }), picture->get_raw_data());
+}
+
+TEST(VirtualTerminalServerTest, StoredVersionHasTheCurrentTransparentAndFlashingOptionsOfAPicture)
+{
+	VirtualTerminalServerManagedWorkingSet workingSet;
+	// Picture graphic 76 of 4x2 run-length encoded pixels, transparent and not flashing
+	const std::vector<std::uint8_t> pool = {
+		0x4C, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::PictureGraphic), 0x04, 0x00, 0x04, 0x00, 0x02, 0x00, static_cast<std::uint8_t>(PictureGraphic::Format::EightBitColour), 0x05, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x04, 0x05, 0x04, 0x06
+	};
+	parse_pool(workingSet, pool);
+	const auto picture = std::static_pointer_cast<PictureGraphic>(workingSet.get_object_by_id(76));
+	ASSERT_NE(nullptr, picture);
+
+	picture->set_option(PictureGraphic::Options::Transparent, false);
+	picture->set_option(PictureGraphic::Options::Flashing, true);
+
+	std::vector<std::uint8_t> expected = pool;
+	expected[10] = 0x06;
+	EXPECT_EQ(expected, workingSet.get_iop_raw_data_with_current_state(0));
+}
+
 TEST(VirtualTerminalServerTest, StoredVersionPadsAWideStringWithWideSpaces)
 {
 	VirtualTerminalServerManagedWorkingSet workingSet;

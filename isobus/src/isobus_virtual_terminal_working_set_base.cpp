@@ -543,8 +543,12 @@ namespace isobus
 			case VirtualTerminalObjectType::PictureGraphic:
 			{
 				const auto &pictureGraphic = static_cast<const PictureGraphic &>(object);
+				// A later transfer can replace the picture with one of the other encoding, but the pixels in this record stay
+				const std::uint8_t encodingBit = get_bit_mask(static_cast<std::uint8_t>(PictureGraphic::Options::RunLengthEncoded));
+				const std::uint8_t recordEncoding = get_masked_value(record[10], encodingBit);
 				set_record_value(record, recordLength, 3, 2, pictureGraphic.get_width());
 				set_record_attribute(record, recordLength, 10, 1, pictureGraphic, PictureGraphic::AttributeName::Options);
+				record[10] = static_cast<std::uint8_t>((record[10] & ~encodingBit) | recordEncoding);
 				set_record_value(record, recordLength, 11, 1, pictureGraphic.get_transparency_colour());
 			}
 			break;
