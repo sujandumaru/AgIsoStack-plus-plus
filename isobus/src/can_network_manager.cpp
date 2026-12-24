@@ -1500,7 +1500,11 @@ namespace isobus
 		{
 			processedMessages++;
 			update_address_table(*message);
-			process_can_message_for_address_violations(*message);
+			// Only another device can violate our address, so our own looped back messages are not checked
+			if (CANMessage::Type::Transmit != message->get_type())
+			{
+				process_can_message_for_address_violations(*message);
+			}
 			process_rx_message_for_address_claiming(*message);
 
 			// Update Special Callbacks, like protocols and non-cf specific ones

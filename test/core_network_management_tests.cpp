@@ -2944,3 +2944,44 @@ TEST_F(CoreTest, MessagesToAnUnclaimedAddressAreNotGlobal)
 	CANNetworkManager::CANNetwork.remove_global_parameter_group_number_callback(PROPRIETARY_A_PGN, count_received_message, &globalCount);
 	CANNetworkManager::CANNetwork.remove_any_control_function_parameter_group_number_callback(PROPRIETARY_A_PGN, count_received_message, &anyControlFunctionCount);
 }
+
+TEST_F(CoreTest, OwnRequestForAddressClaimIsNotAnAddressViolation)
+{
+	start_virtual_can();
+	VirtualCANPlugin plugin;
+	plugin.open();
+
+	const auto internalECU = claim_address_now(0x54, time_source);
+	drain_frames(plugin);
+	std::uint32_t violationCount = 0;
+	auto &violationDispatcher = CANNetworkManager::CANNetwork.get_address_violation_event_dispatcher();
+	const auto violationListener = violationDispatcher.add_listener([&violationCount](std::shared_ptr<InternalControlFunction>) { violationCount++; });
+
+	EXPECT_TRUE(ParameterGroupNumberRequestProtocol::request_parameter_group_number(0xEE00, internalECU, nullptr));
+	time_source.update_for_ms(100);
+
+	EXPECT_EQ(0u, violationCount);
+	EXPECT_EQ(1u, count_frames_with_identifier(plugin, 0x18EEFF54));
+
+	violationDispatcher.remove_listener(violationListener);
+	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
+	CANHardwareInterface::stop();
+}
+
+TEST_F(CoreTest, ReceivedFrameWithOurAddressIsAnAddressViolation)
+{
+	start_virtual_can();
+	const auto internalECU = claim_address_now(0x55, time_source);
+	std::uint32_t violationCount = 0;
+	auto &violationDispatcher = CANNetworkManager::CANNetwork.get_address_violation_event_dispatcher();
+	const auto violationListener = violationDispatcher.add_listener([&violationCount](std::shared_ptr<InternalControlFunction>) { violationCount++; });
+
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(test_helpers::create_message_frame_raw(0x18FF0055, { 0x01 }));
+	time_source.update_for_ms(100);
+
+	EXPECT_EQ(1u, violationCount);
+
+	violationDispatcher.remove_listener(violationListener);
+	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
+	CANHardwareInterface::stop();
+}
