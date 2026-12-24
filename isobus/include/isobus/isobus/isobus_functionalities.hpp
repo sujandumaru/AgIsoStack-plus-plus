@@ -189,9 +189,11 @@ namespace isobus
 
 		/// @brief Adds or removes a supported functionality
 		/// @param[in] functionality The functionality to change
-		/// @param[in] functionalityGeneration The generation of the functionality to report
+		/// @param[in] functionalityGeneration The generation of the functionality to report, 1 to 255. Ignored if isSupported is false.
 		/// @param[in] isSupported If true, this class will add reporting as such on the ISOBUS. If false, it will not be reported on the bus.
 		/// @details If the functionality is already supported, passing true updates its generation and keeps its options.
+		/// Two calls are refused with an error in the log, and change nothing: supporting a functionality with generation 0,
+		/// and removing the only supported functionality. To replace the only one, add the new one before removing the old one.
 		/// @note Minimum Control Function is enabled by default, and generally should not be disabled.
 		void set_functionality_is_supported(Functionalities functionality, std::uint8_t functionalityGeneration, bool isSupported);
 

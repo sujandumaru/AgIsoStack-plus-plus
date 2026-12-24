@@ -50,7 +50,11 @@ namespace isobus
 
 		auto existingFunctionality = get_functionality(functionality);
 
-		if ((supportedFunctionalities.end() == existingFunctionality) && isSupported)
+		if (isSupported && (0 == functionalityGeneration))
+		{
+			LOG_ERROR("[DP]: Functionality %u is not changed, because its generation can't be 0.", static_cast<unsigned int>(functionality));
+		}
+		else if ((supportedFunctionalities.end() == existingFunctionality) && isSupported)
 		{
 			FunctionalityData newFunctionality(functionality);
 			newFunctionality.configure_default_data();
@@ -61,6 +65,10 @@ namespace isobus
 		{
 			// Keep the options that are already configured, only the generation changes
 			existingFunctionality->generation = functionalityGeneration;
+		}
+		else if ((supportedFunctionalities.end() != existingFunctionality) && (!isSupported) && (1 == supportedFunctionalities.size()))
+		{
+			LOG_ERROR("[DP]: Functionality %u is not removed, because at least one has to be reported. Add another one first.", static_cast<unsigned int>(functionality));
 		}
 		else if ((supportedFunctionalities.end() != existingFunctionality) && (!isSupported))
 		{

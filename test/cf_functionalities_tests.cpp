@@ -69,9 +69,14 @@ public:
 		{
 			errors++;
 		}
+		else if (CANStackLogger::LoggingLevel::Warning == level)
+		{
+			warnings++;
+		}
 	}
 
 	std::uint32_t errors = 0;
+	std::uint32_t warnings = 0;
 };
 
 class ControlFunctionFunctionalitiesTest : public AgIsoStackTestFixture
@@ -723,6 +728,85 @@ TEST_F(ControlFunctionFunctionalitiesTest, MessageContentListsEachSupportedFunct
 	EXPECT_EQ(2, testMessageData.at(13)); // 2 Option bytes
 	EXPECT_EQ(1, testMessageData.at(14)); // 1 Boom
 	EXPECT_EQ(255, testMessageData.at(15)); // 255 Sections
+}
+
+TEST_F(ControlFunctionFunctionalitiesTest, RemovingTheOnlyFunctionalityLeavesItInPlace)
+{
+	ErrorCountingLogger logger;
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::MinimumControlFunction, 1, false);
+	// The fixture's TearDown logs through the sink after this local logger is gone
+	CANStackLogger::set_can_stack_logger_sink(&discardingLogger);
+
+	std::vector<std::uint8_t> messageData;
+	cfFunctionalitiesUnderTest->test_wrapper_get_message_content(messageData);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xFF, 1, 0, 1, 0, 0xFF, 0xFF, 0xFF }), messageData);
+	EXPECT_EQ(1u, logger.errors);
+}
+
+TEST_F(ControlFunctionFunctionalitiesTest, RemovingMinimumControlFunctionWorksWhileAnotherIsSupported)
+{
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::UniversalTerminalWorkingSet, 1, true);
+	ErrorCountingLogger logger;
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::MinimumControlFunction, 1, false);
+	// The fixture's TearDown logs through the sink after this local logger is gone
+	CANStackLogger::set_can_stack_logger_sink(&discardingLogger);
+
+	std::vector<std::uint8_t> messageData;
+	cfFunctionalitiesUnderTest->test_wrapper_get_message_content(messageData);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xFF, 1, 2, 1, 0, 0xFF, 0xFF, 0xFF }), messageData);
+	EXPECT_EQ(0u, logger.errors);
+	EXPECT_EQ(1u, logger.warnings);
+}
+
+TEST_F(ControlFunctionFunctionalitiesTest, GenerationZeroDoesNotAddAFunctionality)
+{
+	ErrorCountingLogger logger;
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::UniversalTerminalWorkingSet, 0, true);
+	// The fixture's TearDown logs through the sink after this local logger is gone
+	CANStackLogger::set_can_stack_logger_sink(&discardingLogger);
+
+	std::vector<std::uint8_t> messageData;
+	cfFunctionalitiesUnderTest->test_wrapper_get_message_content(messageData);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xFF, 1, 0, 1, 0, 0xFF, 0xFF, 0xFF }), messageData);
+	EXPECT_EQ(1u, logger.errors);
+}
+
+TEST_F(ControlFunctionFunctionalitiesTest, GenerationZeroDoesNotChangeAnExistingGeneration)
+{
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::MinimumControlFunction, 2, true);
+	ErrorCountingLogger logger;
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::MinimumControlFunction, 0, true);
+	// The fixture's TearDown logs through the sink after this local logger is gone
+	CANStackLogger::set_can_stack_logger_sink(&discardingLogger);
+
+	std::vector<std::uint8_t> messageData;
+	cfFunctionalitiesUnderTest->test_wrapper_get_message_content(messageData);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xFF, 1, 0, 2, 0, 0xFF, 0xFF, 0xFF }), messageData);
+	EXPECT_EQ(1u, logger.errors);
+}
+
+TEST_F(ControlFunctionFunctionalitiesTest, GenerationZeroIsAcceptedWhenRemovingAFunctionality)
+{
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::UniversalTerminalWorkingSet, 1, true);
+	ErrorCountingLogger logger;
+	CANStackLogger::set_can_stack_logger_sink(&logger);
+
+	cfFunctionalitiesUnderTest->set_functionality_is_supported(ControlFunctionFunctionalities::Functionalities::UniversalTerminalWorkingSet, 0, false);
+	// The fixture's TearDown logs through the sink after this local logger is gone
+	CANStackLogger::set_can_stack_logger_sink(&discardingLogger);
+
+	std::vector<std::uint8_t> messageData;
+	cfFunctionalitiesUnderTest->test_wrapper_get_message_content(messageData);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xFF, 1, 0, 1, 0, 0xFF, 0xFF, 0xFF }), messageData);
+	EXPECT_EQ(0u, logger.errors);
 }
 
 TEST_F(ControlFunctionFunctionalitiesTest, FunctionalitiesNineteenToTwentyEightHaveNoDefaultOptions)
