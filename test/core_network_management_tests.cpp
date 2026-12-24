@@ -3070,3 +3070,22 @@ TEST_F(CoreTest, ReceivedAddressClaimWithOurAddressIsNotAnAddressViolation)
 	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
 	CANHardwareInterface::stop();
 }
+
+TEST_F(CoreTest, GlobalRequestIsOnlyAnsweredOnItsOwnChannel)
+{
+	CANNetworkManager::CANNetwork.update();
+	const auto internalControlFunction = std::make_shared<InternalControlFunction>(test_helpers::find_available_name(0), 0x5B, 0);
+	ParameterGroupNumberRequestProtocol protocol(internalControlFunction);
+	protocol.register_pgn_request_callback(0xFF0B, counting_pgn_request_callback, nullptr);
+	CANMessageFrame request = test_helpers::create_message_frame_pgn_request(0xFF0B, nullptr, nullptr);
+
+	request.channel = 1;
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(request);
+	CANNetworkManager::CANNetwork.update();
+	EXPECT_EQ(0u, standaloneRequestHits);
+
+	request.channel = 0;
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(request);
+	CANNetworkManager::CANNetwork.update();
+	EXPECT_EQ(1u, standaloneRequestHits);
+}

@@ -166,7 +166,8 @@ namespace isobus
 		// Keeps this protocol alive while a callback deactivates its control function, which resets the protocol
 		const auto keepAlive = (nullptr != internalControlFunction) ? internalControlFunction->get_pgn_request_protocol().lock() : nullptr;
 		if (((nullptr == message.get_destination_control_function()) &&
-		     (BROADCAST_CAN_ADDRESS == message.get_identifier().get_destination_address())) ||
+		     (BROADCAST_CAN_ADDRESS == message.get_identifier().get_destination_address()) &&
+		     ((nullptr == internalControlFunction) || (message.get_can_port_index() == internalControlFunction->get_can_port()))) ||
 		    ((nullptr != internalControlFunction) && (message.get_destination_control_function() == internalControlFunction)))
 		{
 			switch (message.get_identifier().get_parameter_group_number())
