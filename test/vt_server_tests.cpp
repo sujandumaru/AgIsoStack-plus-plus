@@ -1935,6 +1935,21 @@ TEST_F(VirtualTerminalServerBusTest, ValidMasksSendNoVTChangeMaskMessages)
 	EXPECT_TRUE(server->suspensions.empty());
 }
 
+TEST_F(VirtualTerminalServerBusTest, DataMaskShowingAScaledGraphicSendsNoVTChangeActiveMask)
+{
+	CANMessageFrame changeActiveMaskResponse = {};
+	std::uint32_t changeActiveMaskMessages = 0;
+	std::uint32_t nacks = 0;
+
+	// Working Set 0 shows Object Pointer 1, which points to NULL, and Data Mask 3 shows Scaled Graphic 5, which has no graphic
+	ASSERT_TRUE(upload_pool({ 0x11, 0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x1B, 0xFF, 0xFF, 0x03, 0x00, 0x01, 0x00, 0xFF, 0xFF, 0x01, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x30, 0x0A, 0x00, 0x0A, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00 }));
+	ASSERT_NE(nullptr, server->managedWorkingSetList.front()->get_object_by_id(5));
+	ASSERT_TRUE(send_and_poll({ 0xAD, 0x00, 0x00, 0x03, 0x00, 0xFF, 0xFF, 0xFF }, changeActiveMaskResponse));
+	EXPECT_EQ(0x00, changeActiveMaskResponse.data[3]);
+	count_responses_and_nacks(0x06, changeActiveMaskMessages, nacks);
+	EXPECT_EQ(0U, changeActiveMaskMessages);
+}
+
 TEST_F(VirtualTerminalServerBusTest, DataMaskShowingAMissingChildSendsVTChangeActiveMask)
 {
 	CANMessageFrame changeActiveMaskResponse = {};

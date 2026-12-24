@@ -422,6 +422,105 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ContainerIsAValidChildWhereTheStandardAllows
 	EXPECT_FALSE(legacyAuxiliaryInput->get_is_valid(objects));
 }
 
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ScaledGraphicIsAValidChildWhereTheStandardAllowsIt)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+
+	auto scaledGraphic = std::make_shared<ScaledGraphicObject>();
+	scaledGraphic->set_id(100);
+	objects[scaledGraphic->get_id()] = scaledGraphic;
+
+	const std::vector<std::pair<std::string, std::shared_ptr<VTObject>>> parents = {
+		{ "WorkingSet", std::make_shared<WorkingSet>() },
+		{ "DataMask", std::make_shared<DataMask>() },
+		{ "AlarmMask", std::make_shared<AlarmMask>() },
+		{ "Container", std::make_shared<Container>() },
+		{ "Key", std::make_shared<Key>() },
+		{ "Button", std::make_shared<Button>() }
+	};
+
+	for (const auto &parent : parents)
+	{
+		parent.second->set_id(1);
+		parent.second->add_child(scaledGraphic->get_id(), 0, 0);
+		EXPECT_TRUE(parent.second->get_is_valid(objects)) << parent.first;
+	}
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ExternalObjectPointerIsAValidChildOfAButton)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+
+	auto externalObjectPointer = std::make_shared<ExternalObjectPointer>();
+	externalObjectPointer->set_id(100);
+	objects[externalObjectPointer->get_id()] = externalObjectPointer;
+
+	auto button = std::make_shared<Button>();
+	button->set_id(1);
+	button->add_child(externalObjectPointer->get_id(), 0, 0);
+	EXPECT_TRUE(button->get_is_valid(objects)) << "Button";
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, GraphicsContextIsAValidChildOfTheType2AuxiliaryObjects)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+
+	auto graphicsContext = std::make_shared<GraphicsContext>();
+	graphicsContext->set_id(100);
+	objects[graphicsContext->get_id()] = graphicsContext;
+
+	const std::vector<std::pair<std::string, std::shared_ptr<VTObject>>> parents = {
+		{ "AuxiliaryFunctionType2", std::make_shared<AuxiliaryFunctionType2>() },
+		{ "AuxiliaryInputType2", std::make_shared<AuxiliaryInputType2>() }
+	};
+
+	for (const auto &parent : parents)
+	{
+		parent.second->set_id(1);
+		parent.second->add_child(graphicsContext->get_id(), 0, 0);
+		EXPECT_TRUE(parent.second->get_is_valid(objects)) << parent.first;
+	}
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ChildrenTheStandardDoesNotAllowMakeTheParentInvalid)
+{
+	// The stack has no class for the Animation object yet
+	struct AnimationStub : public GraphicsContext
+	{
+		VirtualTerminalObjectType get_object_type() const override
+		{
+			return VirtualTerminalObjectType::Animation;
+		}
+	};
+
+	struct ForbiddenChild
+	{
+		std::string name;
+		std::shared_ptr<VTObject> parent;
+		std::shared_ptr<VTObject> child;
+	};
+
+	const std::vector<ForbiddenChild> forbiddenChildren = {
+		{ "ScaledGraphic in AuxiliaryFunctionType1", std::make_shared<AuxiliaryFunctionType1>(), std::make_shared<ScaledGraphicObject>() },
+		{ "ScaledGraphic in AuxiliaryInputType1", std::make_shared<AuxiliaryInputType1>(), std::make_shared<ScaledGraphicObject>() },
+		{ "GraphicsContext in AuxiliaryFunctionType1", std::make_shared<AuxiliaryFunctionType1>(), std::make_shared<GraphicsContext>() },
+		{ "GraphicsContext in AuxiliaryInputType1", std::make_shared<AuxiliaryInputType1>(), std::make_shared<GraphicsContext>() },
+		{ "ExternalObjectPointer in WorkingSet", std::make_shared<WorkingSet>(), std::make_shared<ExternalObjectPointer>() },
+		{ "Animation in WorkingSet", std::make_shared<WorkingSet>(), std::make_shared<AnimationStub>() }
+	};
+
+	for (const auto &forbidden : forbiddenChildren)
+	{
+		forbidden.parent->set_id(1);
+		forbidden.child->set_id(100);
+		const std::map<std::uint16_t, std::shared_ptr<VTObject>> objects = { { 100, forbidden.child } };
+
+		EXPECT_TRUE(forbidden.parent->get_is_valid(objects)) << forbidden.name << ", before the child is added";
+		forbidden.parent->add_child(100, 0, 0);
+		EXPECT_FALSE(forbidden.parent->get_is_valid(objects)) << forbidden.name;
+	}
+}
+
 TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, SoftKeyMaskTests)
 {
 	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
