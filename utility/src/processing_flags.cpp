@@ -27,6 +27,14 @@ namespace isobus
 		}
 	}
 
+	void ProcessingFlags::clear_all_flags()
+	{
+		for (auto &flagByte : flagBitfield)
+		{
+			flagByte.store(0);
+		}
+	}
+
 	void ProcessingFlags::process_all_flags()
 	{
 		const std::uint32_t numberBytes = (maxFlag / 8) + 1;

@@ -23,6 +23,11 @@ namespace isobus
 		ProcessingFlags(std::uint32_t numberOfFlags, ProcessFlagsCallback processingCallback, void *parentPointer);
 
 		void set_flag(std::uint32_t flag);
+
+		/// @brief Clears all flags without calling the callback for them
+		/// @note A flag that another thread sets during the call can stay set
+		void clear_all_flags();
+
 		void process_all_flags();
 
 	private:

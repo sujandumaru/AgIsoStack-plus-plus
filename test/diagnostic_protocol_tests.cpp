@@ -2108,6 +2108,50 @@ TEST_F(DiagnosticProtocolTest, RequestFromBeforeTerminateIsNotAnsweredAfterReini
 	CANNetworkManager::CANNetwork.deactivate_control_function(TestInternalECU);
 }
 
+TEST_F(DiagnosticProtocolTest, RequestForASingleFrameReplyFromBeforeTerminateIsNotAnsweredAfterReinitialize)
+{
+	VirtualCANPlugin testPlugin;
+	testPlugin.open();
+
+	CANHardwareInterface::set_number_of_can_channels(1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<VirtualCANPlugin>());
+	CANHardwareInterface::start(false);
+
+	auto TestInternalECU = test_helpers::claim_internal_control_function(0xDA, 0, time_source);
+	auto TestPartneredECU = test_helpers::force_claim_partnered_control_function(0xDB, 0);
+	DiagnosticProtocol protocolUnderTest(TestInternalECU);
+	protocolUnderTest.initialize();
+
+	constexpr std::uint32_t DIAGNOSTIC_PROTOCOL_IDENTIFICATION = 0xFD32;
+	constexpr std::uint32_t COMPLIANCE_CERTIFICATION = 0xFD42;
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(test_helpers::create_message_frame_pgn_request(DIAGNOSTIC_PROTOCOL_IDENTIFICATION, TestPartneredECU, TestInternalECU));
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(test_helpers::create_message_frame_pgn_request(COMPLIANCE_CERTIFICATION, TestPartneredECU, TestInternalECU));
+	CANNetworkManager::CANNetwork.update();
+
+	protocolUnderTest.terminate();
+	protocolUnderTest.initialize();
+	protocolUnderTest.update();
+	time_source.update_for_ms(5);
+
+	CANMessageFrame testFrame = {};
+	while (testPlugin.read_frame(testFrame))
+	{
+		const std::uint32_t parameterGroupNumber = CANIdentifier(testFrame.identifier).get_parameter_group_number();
+		EXPECT_NE(DIAGNOSTIC_PROTOCOL_IDENTIFICATION, parameterGroupNumber);
+		EXPECT_NE(COMPLIANCE_CERTIFICATION, parameterGroupNumber);
+	}
+
+	// Requests after the re-initialize are still answered
+	EXPECT_TRUE(request_and_read_single_frame(protocolUnderTest, testPlugin, TestInternalECU, TestPartneredECU, DIAGNOSTIC_PROTOCOL_IDENTIFICATION, testFrame, time_source));
+	EXPECT_TRUE(request_and_read_single_frame(protocolUnderTest, testPlugin, TestInternalECU, TestPartneredECU, COMPLIANCE_CERTIFICATION, testFrame, time_source));
+
+	protocolUnderTest.terminate();
+	CANHardwareInterface::stop();
+
+	CANNetworkManager::CANNetwork.deactivate_control_function(TestPartneredECU);
+	CANNetworkManager::CANNetwork.deactivate_control_function(TestInternalECU);
+}
+
 TEST_F(DiagnosticProtocolTest, ComplianceCertificationAndDiagnosticProtocolIdentification)
 {
 	VirtualCANPlugin testPlugin;

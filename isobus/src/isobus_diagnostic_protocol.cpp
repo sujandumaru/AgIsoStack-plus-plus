@@ -155,6 +155,8 @@ namespace isobus
 			CANNetworkManager::CANNetwork.remove_global_parameter_group_number_callback(static_cast<std::uint32_t>(CANLibParameterGroupNumber::DiagnosticMessage13), process_message, this);
 			CANNetworkManager::CANNetwork.get_address_violation_event_dispatcher().remove_listener(addressViolationEventHandle);
 
+			// Before the queues, so that a reply queued in between can't stay in its queue without a flag
+			txFlags.clear_all_flags();
 			{
 				LOCK_GUARD(Mutex, dtcMutex);
 				dm22ResponseQueue.clear();
