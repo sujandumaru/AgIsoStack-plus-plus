@@ -317,14 +317,29 @@ namespace isobus
 		                                                                 message.get_source_control_function(),
 		                                                                 message.get_destination_control_function());
 		std::uint8_t actualFrameCount = (message.get_uint8_at(0) & FRAME_COUNTER_BIT_MASK);
+		const auto actualSequenceNumber = static_cast<std::uint8_t>((message.get_uint8_at(0) >> SEQUENCE_NUMBER_BIT_OFFSET) & SEQUENCE_NUMBER_BIT_MASK);
+
+		if ((nullptr != session) && (0 == actualFrameCount))
+		{
+			// This is the beginning of a new message, so the rest of the open one was lost
+			LOG_WARNING("[FP]: Dropping incomplete message with PGN %u, a new message started.",
+			            message.get_identifier().get_parameter_group_number());
+			close_session(session, false);
+			session = nullptr;
+		}
 
 		if (nullptr != session)
 		{
 			// We have a matching active session
-			if (0 == actualFrameCount)
+			if ((session->get_last_packet_number() != actualFrameCount) || (session->sequenceNumber != actualSequenceNumber))
 			{
-				// This is the beginning of a new message, but we already have a session
-				LOG_ERROR("[FP]: Existing session matched new frame counter, aborting the matching session.");
+				// Frames of one sender arrive in order, so a frame was lost and the rest of this message is useless
+				LOG_WARNING("[FP]: Dropping message with PGN %u, expected frame %u of sequence %u but received frame %u of sequence %u.",
+				            message.get_identifier().get_parameter_group_number(),
+				            session->get_last_packet_number(),
+				            session->sequenceNumber,
+				            actualFrameCount,
+				            actualSequenceNumber);
 				close_session(session, false);
 			}
 			else
@@ -425,7 +440,7 @@ namespace isobus
 				                                                      std::unique_ptr<CANMessageData>(new CANMessageDataVector(messageLength)),
 				                                                      message.get_identifier().get_parameter_group_number(),
 				                                                      messageLength,
-				                                                      (message.get_uint8_at(0) & SEQUENCE_NUMBER_BIT_MASK),
+				                                                      actualSequenceNumber,
 				                                                      message.get_identifier().get_priority(),
 				                                                      message.get_source_control_function(),
 				                                                      message.get_destination_control_function(),

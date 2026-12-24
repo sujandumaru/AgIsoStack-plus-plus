@@ -12,9 +12,12 @@
 #include "helpers/messaging_helpers.hpp"
 #include "helpers/test_fixture.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <numeric>
 #include <thread>
+#include <vector>
 
 using namespace isobus;
 using namespace NMEA2000Messages;
@@ -1081,12 +1084,31 @@ TEST_F(NMEA2000Test, ReceiveThreadDoesNotRaceUpdate)
 }
 #endif
 
-class FastPacketProtocolTest : public AgIsoStackTestFixture
-{
-};
-
 static constexpr std::uint32_t FAST_PACKET_TEST_PGN = 0x1F001;
 static constexpr std::array<std::uint8_t, 13> FAST_PACKET_TEST_DATA = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+
+class FastPacketProtocolTest : public AgIsoStackTestFixture
+{
+protected:
+	static void store_message_data(const CANMessage &message, void *parentPointer)
+	{
+		static_cast<std::vector<std::vector<std::uint8_t>> *>(parentPointer)->push_back(message.get_data());
+	}
+
+	static std::vector<std::vector<std::uint8_t>> get_messages_delivered_for(const std::vector<std::array<std::uint8_t, CAN_DATA_LENGTH>> &frames)
+	{
+		FastPacketProtocol protocol(nullptr);
+		std::vector<std::vector<std::uint8_t>> deliveredMessages;
+		auto originator = test_helpers::create_mock_control_function(0x82);
+
+		protocol.register_multipacket_message_callback(FAST_PACKET_TEST_PGN, store_message_data, &deliveredMessages);
+		for (const auto &frame : frames)
+		{
+			protocol.process_message(test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, originator, frame.data(), CAN_DATA_LENGTH));
+		}
+		return deliveredMessages;
+	}
+};
 
 struct FastPacketTestContext
 {
@@ -1184,4 +1206,58 @@ TEST_F(FastPacketProtocolTest, ReceiveCallbackCanRemoveCallbacks)
 	EXPECT_EQ(1u, context.firstCallbackCalls);
 	EXPECT_EQ(1u, context.secondCallbackCalls);
 	EXPECT_EQ(0u, context.thirdCallbackCalls);
+}
+
+TEST_F(FastPacketProtocolTest, MessageWithARepeatedFrameIsNotDelivered)
+{
+	auto messages = get_messages_delivered_for({ { 0x00, 20, 1, 2, 3, 4, 5, 6 },
+	                                             { 0x01, 7, 8, 9, 10, 11, 12, 13 },
+	                                             { 0x01, 7, 8, 9, 10, 11, 12, 13 },
+	                                             { 0x02, 14, 15, 16, 17, 18, 19, 20 } });
+
+	EXPECT_TRUE(messages.empty());
+}
+
+TEST_F(FastPacketProtocolTest, MessageWithASkippedFrameIsNotDelivered)
+{
+	auto messages = get_messages_delivered_for({ { 0x00, 13, 1, 2, 3, 4, 5, 6 },
+	                                             { 0x02, 14, 15, 16, 17, 18, 19, 20 } });
+
+	EXPECT_TRUE(messages.empty());
+}
+
+TEST_F(FastPacketProtocolTest, MessageWithAFrameOfAnotherSequenceNumberIsNotDelivered)
+{
+	auto messages = get_messages_delivered_for({ { 0x00, 13, 1, 2, 3, 4, 5, 6 },
+	                                             { 0x21, 27, 28, 29, 30, 31, 32, 33 } });
+
+	EXPECT_TRUE(messages.empty());
+}
+
+TEST_F(FastPacketProtocolTest, NewFirstFrameReplacesTheOpenMessage)
+{
+	auto messages = get_messages_delivered_for({ { 0x00, 13, 21, 22, 23, 24, 25, 26 },
+	                                             { 0x20, 13, 1, 2, 3, 4, 5, 6 },
+	                                             { 0x21, 7, 8, 9, 10, 11, 12, 13 } });
+
+	ASSERT_EQ(1u, messages.size());
+	EXPECT_EQ(std::vector<std::uint8_t>(FAST_PACKET_TEST_DATA.begin(), FAST_PACKET_TEST_DATA.end()), messages.front());
+}
+
+TEST_F(FastPacketProtocolTest, LongestMessageWithANonZeroSequenceNumberIsDelivered)
+{
+	std::vector<std::uint8_t> expectedData(223);
+	std::iota(expectedData.begin(), expectedData.end(), static_cast<std::uint8_t>(1));
+
+	std::vector<std::array<std::uint8_t, CAN_DATA_LENGTH>> frames{ { 0xA0, 223, 1, 2, 3, 4, 5, 6 } };
+	for (std::uint8_t frameCounter = 1; frameCounter <= 31; frameCounter++)
+	{
+		std::array<std::uint8_t, CAN_DATA_LENGTH> frame{ static_cast<std::uint8_t>(0xA0 | frameCounter) };
+		std::copy_n(expectedData.begin() + 6 + (frameCounter - 1) * 7, 7, frame.begin() + 1);
+		frames.push_back(frame);
+	}
+	auto messages = get_messages_delivered_for(frames);
+
+	ASSERT_EQ(1u, messages.size());
+	EXPECT_EQ(expectedData, messages.front());
 }
