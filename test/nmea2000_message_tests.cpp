@@ -1095,6 +1095,11 @@ protected:
 		static_cast<std::vector<std::vector<std::uint8_t>> *>(parentPointer)->push_back(message.get_data());
 	}
 
+	static void store_transmit_result(std::uint32_t, std::uint32_t, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, bool successful, void *parentPointer)
+	{
+		static_cast<std::vector<bool> *>(parentPointer)->push_back(successful);
+	}
+
 	static std::vector<std::vector<std::uint8_t>> get_messages_delivered_for(const std::vector<std::array<std::uint8_t, CAN_DATA_LENGTH>> &frames)
 	{
 		FastPacketProtocol protocol(nullptr);
@@ -1260,4 +1265,39 @@ TEST_F(FastPacketProtocolTest, LongestMessageWithANonZeroSequenceNumberIsDeliver
 
 	ASSERT_EQ(1u, messages.size());
 	EXPECT_EQ(expectedData, messages.front());
+}
+
+TEST_F(FastPacketProtocolTest, MessageReceivedFromOurOwnAddressDoesNotDisturbTheTransmission)
+{
+	FastPacketProtocol protocol([](std::uint32_t, CANDataSpan, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		return true;
+	});
+	auto source = test_helpers::create_mock_internal_control_function(0x83);
+	std::vector<std::vector<std::uint8_t>> deliveredMessages;
+	std::vector<bool> transmitResults;
+
+	protocol.register_multipacket_message_callback(FAST_PACKET_TEST_PGN, store_message_data, &deliveredMessages);
+	ASSERT_TRUE(protocol.send_multipacket_message(FAST_PACKET_TEST_PGN, FAST_PACKET_TEST_DATA.data(), FAST_PACKET_TEST_DATA.size(), source, nullptr, CANIdentifier::CANPriority::PriorityDefault6, store_transmit_result, &transmitResults));
+	protocol.process_message(test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, source, { 0, 9, 21, 22, 23, 24, 25, 26 }));
+	protocol.process_message(test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, source, { 1, 27, 28, 29, 0xFF, 0xFF, 0xFF, 0xFF }));
+	for (std::uint8_t i = 0; i < 10; i++)
+	{
+		protocol.update();
+	}
+
+	EXPECT_EQ(std::vector<bool>{ true }, transmitResults);
+	ASSERT_EQ(1u, deliveredMessages.size());
+	EXPECT_EQ((std::vector<std::uint8_t>{ 21, 22, 23, 24, 25, 26, 27, 28, 29 }), deliveredMessages.front());
+}
+
+TEST_F(FastPacketProtocolTest, SendIsAcceptedWhileAMessageFromOurOwnAddressIsOpen)
+{
+	FastPacketProtocol protocol(nullptr);
+	auto source = test_helpers::create_mock_internal_control_function(0x84);
+	std::vector<std::vector<std::uint8_t>> deliveredMessages;
+
+	protocol.register_multipacket_message_callback(FAST_PACKET_TEST_PGN, store_message_data, &deliveredMessages);
+	protocol.process_message(test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, source, { 0, 13, 1, 2, 3, 4, 5, 6 }));
+
+	EXPECT_TRUE(protocol.send_multipacket_message(FAST_PACKET_TEST_PGN, FAST_PACKET_TEST_DATA.data(), FAST_PACKET_TEST_DATA.size(), source, nullptr));
 }

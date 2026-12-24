@@ -194,19 +194,21 @@ namespace isobus
 		/// @returns The sequence number to use for the new session
 		std::uint8_t get_new_sequence_number(NAME name, std::uint32_t parameterGroupNumber) const;
 
-		/// @brief Gets a FP session from the passed in source and destination and PGN combination
+		/// @brief Gets a FP session from the passed in direction, source, destination and PGN combination
+		/// @param[in] direction The direction of the session, as a device that uses our address can send the PGN we are sending
 		/// @param[in] parameterGroupNumber The PGN of the session
 		/// @param[in] source The source control function for the session
 		/// @param[in] destination The destination control function for the session
 		/// @returns a matching session, or nullptr if no session matched the supplied parameters
-		std::shared_ptr<FastPacketProtocolSession> get_session(std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination);
+		std::shared_ptr<FastPacketProtocolSession> get_session(TransportProtocolSessionBase::Direction direction, std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination);
 
-		/// @brief Checks if a session by the passed in source and destination and PGN combination exists. The caller must hold sessionMutex.
+		/// @brief Checks if a session by the passed in direction, source, destination and PGN combination exists. The caller must hold sessionMutex.
+		/// @param[in] direction The direction of the session
 		/// @param[in] parameterGroupNumber The PGN of the session
 		/// @param[in] source The source control function for the session
 		/// @param[in] destination The destination control function for the session
 		/// @returns true if a matching session exists, false if not
-		bool has_session(std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination);
+		bool has_session(TransportProtocolSessionBase::Direction direction, std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination);
 
 		/// @brief Checks under the callbacks lock whether a callback is still registered, as one removed during a dispatch must not be called from the copy
 		/// @param[in] callback The callback to look for

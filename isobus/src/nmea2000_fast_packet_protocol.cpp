@@ -176,7 +176,7 @@ namespace isobus
 
 		// One lock for the duplicate check and the push, so two sends can not open the same session
 		LOCK_GUARD(Mutex, sessionMutex);
-		if (has_session(parameterGroupNumber, source, destination))
+		if (has_session(FastPacketProtocolSession::Direction::Transmit, parameterGroupNumber, source, destination))
 		{
 			LOG_ERROR("[FP]: Unable to send multipacket message, already in a session for the PGN.");
 			return false;
@@ -313,7 +313,8 @@ namespace isobus
 			}
 		}
 
-		std::shared_ptr<FastPacketProtocolSession> session = get_session(message.get_identifier().get_parameter_group_number(),
+		std::shared_ptr<FastPacketProtocolSession> session = get_session(FastPacketProtocolSession::Direction::Receive,
+		                                                                 message.get_identifier().get_parameter_group_number(),
 		                                                                 message.get_source_control_function(),
 		                                                                 message.get_destination_control_function());
 		std::uint8_t actualFrameCount = (message.get_uint8_at(0) & FRAME_COUNTER_BIT_MASK);
@@ -569,20 +570,21 @@ namespace isobus
 		return (parameterGroupNumberCallbacks.end() != std::find(parameterGroupNumberCallbacks.begin(), parameterGroupNumberCallbacks.end(), callback));
 	}
 
-	bool FastPacketProtocol::has_session(std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination)
+	bool FastPacketProtocol::has_session(TransportProtocolSessionBase::Direction direction, std::uint32_t parameterGroupNumber, std::shared_ptr<ControlFunction> source, std::shared_ptr<ControlFunction> destination)
 	{
 		return std::any_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<FastPacketProtocolSession> &session) {
-			return session->matches(source, destination) && (session->get_parameter_group_number() == parameterGroupNumber);
+			return (direction == session->get_direction()) && session->matches(source, destination) && (session->get_parameter_group_number() == parameterGroupNumber);
 		});
 	}
 
-	std::shared_ptr<FastPacketProtocol::FastPacketProtocolSession> FastPacketProtocol::get_session(std::uint32_t parameterGroupNumber,
+	std::shared_ptr<FastPacketProtocol::FastPacketProtocolSession> FastPacketProtocol::get_session(TransportProtocolSessionBase::Direction direction,
+	                                                                                               std::uint32_t parameterGroupNumber,
 	                                                                                               std::shared_ptr<ControlFunction> source,
 	                                                                                               std::shared_ptr<ControlFunction> destination)
 	{
 		LOCK_GUARD(Mutex, sessionMutex);
 		auto result = std::find_if(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<FastPacketProtocolSession> &session) {
-			return session->matches(source, destination) && (session->get_parameter_group_number() == parameterGroupNumber);
+			return (direction == session->get_direction()) && session->matches(source, destination) && (session->get_parameter_group_number() == parameterGroupNumber);
 		});
 		return (activeSessions.end() != result) ? (*result) : nullptr;
 	}
