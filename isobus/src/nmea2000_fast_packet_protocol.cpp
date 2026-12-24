@@ -468,8 +468,16 @@ namespace isobus
 					session->add_number_of_bytes_transferred(static_cast<std::uint8_t>(bytes_to_copy));
 				}
 
+				// One lock for the duplicate check and the push, so two threads can not open the same session
 				LOCK_GUARD(Mutex, sessionMutex);
-				activeSessions.push_back(session);
+				if (!has_session(session->get_parameter_group_number(), session->get_source(), session->get_destination()))
+				{
+					activeSessions.push_back(session);
+				}
+				else
+				{
+					LOG_WARNING("[FP]: Ignoring possible new FP session, another thread just opened a session for the PGN.");
+				}
 			}
 		}
 	}

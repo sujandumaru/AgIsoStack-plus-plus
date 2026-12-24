@@ -199,13 +199,15 @@ namespace isobus
 			{
 				newSession->set_state(StateMachineState::WaitForDataTransferPacket);
 
+				if (add_session(newSession))
 				{
-					LOCK_GUARD(Mutex, activeSessionsMutex);
-					activeSessions.push_back(newSession);
+					update_state_machine(newSession);
+					LOG_DEBUG("[TP]: New rx broadcast message session for 0x%05X. Source: %hu", parameterGroupNumber, source->get_address());
 				}
-
-				update_state_machine(newSession);
-				LOG_DEBUG("[TP]: New rx broadcast message session for 0x%05X. Source: %hu", parameterGroupNumber, source->get_address());
+				else
+				{
+					LOG_WARNING("[TP]: Ignoring Broadcast Announcement Message (BAM) for 0x%05X, another thread just opened a session for this source.", parameterGroupNumber);
+				}
 			}
 		}
 	}
@@ -274,13 +276,15 @@ namespace isobus
 			{
 				newSession->set_state(StateMachineState::SendClearToSend);
 
+				if (add_session(newSession))
 				{
-					LOCK_GUARD(Mutex, activeSessionsMutex);
-					activeSessions.push_back(newSession);
+					LOG_DEBUG("[TP]: New rx session for 0x%05X. Source: %hu, destination: %hu", parameterGroupNumber, source->get_address(), destination->get_address());
+					update_state_machine(newSession);
 				}
-
-				LOG_DEBUG("[TP]: New rx session for 0x%05X. Source: %hu, destination: %hu", parameterGroupNumber, source->get_address(), destination->get_address());
-				update_state_machine(newSession);
+				else
+				{
+					LOG_WARNING("[TP]: Ignoring Request To Send (RTS) for 0x%05X, another thread just opened a session for this source and destination.", parameterGroupNumber);
+				}
 			}
 		}
 	}
@@ -1157,6 +1161,19 @@ namespace isobus
 		return std::any_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<TransportProtocolManager::TransportProtocolSession> &session) {
 			return session->matches(source, destination);
 		});
+	}
+
+	bool TransportProtocolManager::add_session(const std::shared_ptr<TransportProtocolSession> &session)
+	{
+		LOCK_GUARD(Mutex, activeSessionsMutex);
+		const bool isNew = std::none_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<TransportProtocolSession> &activeSession) {
+			return activeSession->matches(session->get_source(), session->get_destination());
+		});
+		if (isNew)
+		{
+			activeSessions.push_back(session);
+		}
+		return isNew;
 	}
 
 	std::shared_ptr<TransportProtocolManager::TransportProtocolSession> TransportProtocolManager::get_session(std::shared_ptr<ControlFunction> source,

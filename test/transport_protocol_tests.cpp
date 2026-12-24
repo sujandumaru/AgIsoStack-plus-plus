@@ -27,11 +27,7 @@ protected:
 	                                        const std::shared_ptr<ControlFunction> &destination)
 	{
 		std::unique_ptr<CANMessageData> data(new CANMessageDataVector(23));
-		threadsNotReady--;
-		while (0 < threadsNotReady)
-		{
-			std::this_thread::yield();
-		}
+		wait_until_all_are_ready(threadsNotReady);
 		return manager.protocol_transmit_message(0xFEEB, data, source, destination, nullptr, nullptr);
 	}
 };
@@ -2300,6 +2296,37 @@ TEST_F(TransportProtocolTest, SimultaneousTransmitsForTheSamePairOpenOneSession)
 		auto otherTransmit = std::async(std::launch::async, transmit_when_all_are_ready, std::ref(manager), std::ref(threadsNotReady), originator, receiver);
 		const bool accepted = transmit_when_all_are_ready(manager, threadsNotReady, originator, receiver);
 		EXPECT_NE(accepted, otherTransmit.get()) << "round " << round; // Exactly one of the two
+	}
+}
+
+TEST_F(TransportProtocolTest, SimultaneousRequestsToSendOpenOneSession)
+{
+	constexpr int ROUNDS = 500;
+	auto originator = test_helpers::create_mock_control_function(0xD8);
+	auto receiver = test_helpers::create_mock_internal_control_function(0xD9);
+	auto sendFrameCallback = [](std::uint32_t, CANDataSpan, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) { return true; };
+	CANNetworkConfiguration configuration;
+
+	for (int round = 0; round < ROUNDS; round++)
+	{
+		TransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+		process_on_two_threads(manager, test_helpers::create_message(7, 0xEC00, receiver, originator, { 16, 23, 0, 4, 0xFF, 0xEB, 0xFE, 0x00 }));
+		EXPECT_EQ(manager.get_sessions().size(), 1u) << "round " << round;
+	}
+}
+
+TEST_F(TransportProtocolTest, SimultaneousBroadcastAnnouncesOpenOneSession)
+{
+	constexpr int ROUNDS = 500;
+	auto originator = test_helpers::create_mock_control_function(0xDA);
+	auto sendFrameCallback = [](std::uint32_t, CANDataSpan, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) { return true; };
+	CANNetworkConfiguration configuration;
+
+	for (int round = 0; round < ROUNDS; round++)
+	{
+		TransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+		process_on_two_threads(manager, test_helpers::create_message_broadcast(7, 0xEC00, originator, { 32, 23, 0, 4, 0xFF, 0xEB, 0xFE, 0x00 }));
+		EXPECT_EQ(manager.get_sessions().size(), 1u) << "round " << round;
 	}
 }
 

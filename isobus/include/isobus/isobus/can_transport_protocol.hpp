@@ -341,6 +341,12 @@ namespace isobus
 		/// @param[in] message The CAN message to be processed.
 		void process_data_transfer_message(const CANMessage &message);
 
+		/// @brief Adds a session, unless there already is one for its source and destination.
+		/// Both under one lock, so two threads can't open the same session.
+		/// @param[in] session The session to add
+		/// @returns true if the session was added, false if there already is one for its source and destination
+		bool add_session(const std::shared_ptr<TransportProtocolSession> &session);
+
 		/// @brief Gets a TP session from the passed in source and destination combination
 		/// @param[in] source The source control function for the session
 		/// @param[in] destination The destination control function for the session

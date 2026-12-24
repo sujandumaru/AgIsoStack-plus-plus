@@ -17,6 +17,9 @@
 #include "isobus/utility/system_timing.hpp"
 #include "test_time_source.hpp"
 
+#include <atomic>
+#include <thread>
+
 //namespace test_helpers
 
 class AgIsoStackTestFixture : public ::testing::Test
@@ -54,6 +57,29 @@ public:
 
 	test_helpers::TestTimeSource time_source;
 	isobus::CANStackLogger discardingLogger;
+
+protected:
+	static void wait_until_all_are_ready(std::atomic<int> &threadsNotReady)
+	{
+		threadsNotReady--;
+		while (0 < threadsNotReady)
+		{
+			std::this_thread::yield();
+		}
+	}
+
+	template<typename Protocol>
+	static void process_on_two_threads(Protocol &protocol, const isobus::CANMessage &message)
+	{
+		std::atomic<int> threadsNotReady{ 2 };
+		std::thread otherThread([&]() {
+			wait_until_all_are_ready(threadsNotReady);
+			protocol.process_message(message);
+		});
+		wait_until_all_are_ready(threadsNotReady);
+		protocol.process_message(message);
+		otherThread.join();
+	}
 };
 
 #endif // TEST_TIME_SOURCE_HPP

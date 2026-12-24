@@ -1185,3 +1185,23 @@ TEST_F(FastPacketProtocolTest, ReceiveCallbackCanRemoveCallbacks)
 	EXPECT_EQ(1u, context.secondCallbackCalls);
 	EXPECT_EQ(0u, context.thirdCallbackCalls);
 }
+
+TEST_F(FastPacketProtocolTest, SimultaneousFirstFramesOpenAtMostOneSession)
+{
+	constexpr int ROUNDS = 500;
+	auto originator = test_helpers::create_mock_control_function(0x82);
+	const auto lastFrame = test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, originator, { 1, 7, 8, 9, 10, 11, 12, 13 });
+
+	for (int round = 0; round < ROUNDS; round++)
+	{
+		FastPacketProtocol protocol(nullptr);
+		FastPacketTestContext context{ &protocol, nullptr, 0, 0, 0 };
+		protocol.register_multipacket_message_callback(FAST_PACKET_TEST_PGN, count_second_on_receive, &context);
+		process_on_two_threads(protocol, test_helpers::create_message_broadcast(6, FAST_PACKET_TEST_PGN, originator, { 0, 13, 1, 2, 3, 4, 5, 6 }));
+
+		// Every open session is completed by one last frame. None is left if the second first frame came after the first one.
+		protocol.process_message(lastFrame);
+		protocol.process_message(lastFrame);
+		EXPECT_LE(context.secondCallbackCalls, 1u) << "round " << round;
+	}
+}

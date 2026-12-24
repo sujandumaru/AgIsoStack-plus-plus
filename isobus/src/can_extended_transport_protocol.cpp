@@ -191,12 +191,15 @@ namespace isobus
 			newSession->set_cts_number_of_packet_limit(configuration->get_number_of_packets_per_etp_cts_message());
 
 			newSession->set_state(StateMachineState::SendClearToSend);
+			if (add_session(newSession))
 			{
-				LOCK_GUARD(Mutex, activeSessionsMutex);
-				activeSessions.push_back(newSession);
+				LOG_DEBUG("[ETP]: New rx session for 0x%05X. Source: %hu, destination: %hu", parameterGroupNumber, source->get_address(), destination->get_address());
+				update_state_machine(newSession);
 			}
-			LOG_DEBUG("[ETP]: New rx session for 0x%05X. Source: %hu, destination: %hu", parameterGroupNumber, source->get_address(), destination->get_address());
-			update_state_machine(newSession);
+			else
+			{
+				LOG_WARNING("[ETP]: Ignoring Request To Send (RTS) for 0x%05X, another thread just opened a session for this source and destination.", parameterGroupNumber);
+			}
 		}
 	}
 
@@ -1008,6 +1011,19 @@ namespace isobus
 		return std::any_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<ExtendedTransportProtocolSession> &session) {
 			return session->matches(source, destination);
 		});
+	}
+
+	bool ExtendedTransportProtocolManager::add_session(const std::shared_ptr<ExtendedTransportProtocolSession> &session)
+	{
+		LOCK_GUARD(Mutex, activeSessionsMutex);
+		const bool isNew = std::none_of(activeSessions.begin(), activeSessions.end(), [&](const std::shared_ptr<ExtendedTransportProtocolSession> &activeSession) {
+			return activeSession->matches(session->get_source(), session->get_destination());
+		});
+		if (isNew)
+		{
+			activeSessions.push_back(session);
+		}
+		return isNew;
 	}
 
 	std::shared_ptr<ExtendedTransportProtocolManager::ExtendedTransportProtocolSession> ExtendedTransportProtocolManager::get_session(std::shared_ptr<ControlFunction> source,
