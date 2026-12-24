@@ -123,6 +123,57 @@ TEST_F(ExtendedTransportProtocolTest, SimultaneousRequestsToSendOpenOneSession)
 	}
 }
 
+TEST_F(ExtendedTransportProtocolTest, ClearToSendDuringTheRequestToSendCallbackIsAccepted)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xDA);
+	auto receiver = test_helpers::create_mock_control_function(0xDB);
+	std::unique_ptr<ExtendedTransportProtocolManager> manager;
+	std::future<void> reply;
+	auto replyStatus = std::future_status::deferred;
+	auto sendFrameCallback = [&](std::uint32_t, CANDataSpan data, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (20 == data[0])
+		{
+			// Processed on another thread, so that a callback made under the lock fails this test instead of hanging it
+			reply = std::async(std::launch::async, [&]() { manager->process_message(test_helpers::create_message(7, 0xC800, originator, receiver, { 21, 16, 1, 0, 0, 0xEB, 0xFE, 0x00 })); });
+			replyStatus = reply.wait_for(std::chrono::seconds(1));
+		}
+		return true;
+	};
+	CANNetworkConfiguration configuration;
+	manager.reset(new ExtendedTransportProtocolManager(sendFrameCallback, nullptr, &configuration));
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(2000));
+	ASSERT_TRUE(manager->protocol_transmit_message(0xFEEB, data, originator, receiver, nullptr, nullptr));
+	EXPECT_EQ(replyStatus, std::future_status::ready);
+	reply.get();
+	ASSERT_EQ(manager->get_sessions().size(), 1u);
+	EXPECT_EQ(manager->get_sessions().front()->get_state(), ExtendedTransportProtocolManager::StateMachineState::SendDataPacketOffset);
+}
+
+TEST_F(ExtendedTransportProtocolTest, FailedRequestToSendIsSentAgain)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xDC);
+	auto receiver = test_helpers::create_mock_control_function(0xDD);
+	bool canSend = false;
+	std::vector<std::uint8_t> sentControlBytes;
+	auto sendFrameCallback = [&](std::uint32_t, CANDataSpan data, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (canSend)
+		{
+			sentControlBytes.push_back(data[0]);
+		}
+		return canSend;
+	};
+	CANNetworkConfiguration configuration;
+	ExtendedTransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(2000));
+	ASSERT_TRUE(manager.protocol_transmit_message(0xFEEB, data, originator, receiver, nullptr, nullptr));
+	canSend = true;
+	manager.update();
+	manager.update();
+	EXPECT_EQ(sentControlBytes, (std::vector<std::uint8_t>{ 20 }));
+}
+
 // Refused before the receive buffer is allocated, so one frame announcing 4 GiB cannot exhaust memory
 TEST_F(ExtendedTransportProtocolTest, RequestToSendWithInvalidSizeIsAborted)
 {

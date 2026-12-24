@@ -847,24 +847,27 @@ namespace isobus
 
 			case StateMachineState::SendBroadcastAnnounce:
 			{
-				// Checked again and sent under the lock: a session's first frame can be sent by the
-				// thread that started the transmit and by update() on the stack's thread at once,
-				// and only one of them may send it.
-				LOCK_GUARD(Mutex, activeSessionsMutex);
-				if ((StateMachineState::SendBroadcastAnnounce == session->state) && send_broadcast_announce_message(session))
+				// A session's first frame can be sent by the thread that started the transmit and by update()
+				// on the stack's thread at once. Only the thread that changes the state sends it, without
+				// the lock, so that the callback can use this manager. The session has no state until the
+				// frame is sent, so that update() doesn't send data before it.
+				auto expectedState = StateMachineState::SendBroadcastAnnounce;
+				if (session->state.compare_exchange_strong(expectedState, StateMachineState::None))
 				{
-					session->set_state(StateMachineState::SendDataTransferPackets);
+					session->set_state(send_broadcast_announce_message(session) ? StateMachineState::SendDataTransferPackets : StateMachineState::SendBroadcastAnnounce);
 				}
 			}
 			break;
 
 			case StateMachineState::SendRequestToSend:
 			{
-				// As above: only one thread sends the RTS.
-				LOCK_GUARD(Mutex, activeSessionsMutex);
-				if ((StateMachineState::SendRequestToSend == session->state) && send_request_to_send(session))
+				// As above, but the CTS can arrive before the callback returns, so the session already waits for it
+				auto expectedState = StateMachineState::SendRequestToSend;
+				session->update_timestamp();
+				if (session->state.compare_exchange_strong(expectedState, StateMachineState::WaitForClearToSend) && (!send_request_to_send(session)))
 				{
-					session->set_state(StateMachineState::WaitForClearToSend);
+					expectedState = StateMachineState::WaitForClearToSend;
+					session->state.compare_exchange_strong(expectedState, StateMachineState::SendRequestToSend);
 				}
 			}
 			break;

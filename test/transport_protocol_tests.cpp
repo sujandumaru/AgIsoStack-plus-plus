@@ -2330,6 +2330,113 @@ TEST_F(TransportProtocolTest, SimultaneousBroadcastAnnouncesOpenOneSession)
 	}
 }
 
+TEST_F(TransportProtocolTest, ClearToSendDuringTheRequestToSendCallbackIsAccepted)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xDB);
+	auto receiver = test_helpers::create_mock_control_function(0xDC);
+	std::unique_ptr<TransportProtocolManager> manager;
+	std::future<void> reply;
+	auto replyStatus = std::future_status::deferred;
+	auto sendFrameCallback = [&](std::uint32_t, CANDataSpan data, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (16 == data[0])
+		{
+			// Processed on another thread, so that a callback made under the lock fails this test instead of hanging it
+			reply = std::async(std::launch::async, [&]() { manager->process_message(test_helpers::create_message(7, 0xEC00, originator, receiver, { 17, 4, 1, 0xFF, 0xFF, 0xEB, 0xFE, 0x00 })); });
+			replyStatus = reply.wait_for(std::chrono::seconds(1));
+		}
+		return true;
+	};
+	CANNetworkConfiguration configuration;
+	manager.reset(new TransportProtocolManager(sendFrameCallback, nullptr, &configuration));
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(23));
+	ASSERT_TRUE(manager->protocol_transmit_message(0xFEEB, data, originator, receiver, nullptr, nullptr));
+	EXPECT_EQ(replyStatus, std::future_status::ready);
+	reply.get();
+	ASSERT_EQ(manager->get_sessions().size(), 1u);
+	EXPECT_EQ(manager->get_sessions().front()->get_state(), TransportProtocolManager::StateMachineState::SendDataTransferPackets);
+}
+
+TEST_F(TransportProtocolTest, UpdateDuringTheBroadcastAnnounceCallbackSendsNoData)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xDD);
+	std::unique_ptr<TransportProtocolManager> manager;
+	std::future<void> update;
+	auto updateStatus = std::future_status::deferred;
+	std::atomic<int> dataFrames{ 0 };
+	int dataFramesBeforeTheAnnounceReturned = 0;
+	auto sendFrameCallback = [&](std::uint32_t parameterGroupNumber, CANDataSpan, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (0xEB00 == parameterGroupNumber)
+		{
+			dataFrames++;
+		}
+		else
+		{
+			time_source.simulate_delay_ms(200); // Longer than the time between two frames of a broadcast
+			// Updated on another thread, so that a callback made under the lock fails this test instead of hanging it
+			update = std::async(std::launch::async, [&]() { manager->update(); });
+			updateStatus = update.wait_for(std::chrono::seconds(1));
+			dataFramesBeforeTheAnnounceReturned = dataFrames;
+		}
+		return true;
+	};
+	CANNetworkConfiguration configuration;
+	manager.reset(new TransportProtocolManager(sendFrameCallback, nullptr, &configuration));
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(23));
+	ASSERT_TRUE(manager->protocol_transmit_message(0xFEEB, data, originator, nullptr, nullptr, nullptr));
+	EXPECT_EQ(updateStatus, std::future_status::ready);
+	update.get();
+	EXPECT_EQ(dataFramesBeforeTheAnnounceReturned, 0);
+}
+
+TEST_F(TransportProtocolTest, FailedRequestToSendIsSentAgain)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xDE);
+	auto receiver = test_helpers::create_mock_control_function(0xDF);
+	bool canSend = false;
+	std::vector<std::uint8_t> sentControlBytes;
+	auto sendFrameCallback = [&](std::uint32_t, CANDataSpan data, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (canSend)
+		{
+			sentControlBytes.push_back(data[0]);
+		}
+		return canSend;
+	};
+	CANNetworkConfiguration configuration;
+	TransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(23));
+	ASSERT_TRUE(manager.protocol_transmit_message(0xFEEB, data, originator, receiver, nullptr, nullptr));
+	canSend = true;
+	manager.update();
+	manager.update();
+	EXPECT_EQ(sentControlBytes, (std::vector<std::uint8_t>{ 16 }));
+}
+
+TEST_F(TransportProtocolTest, FailedBroadcastAnnounceIsSentAgain)
+{
+	auto originator = test_helpers::create_mock_internal_control_function(0xE0);
+	bool canSend = false;
+	std::vector<std::uint8_t> sentControlBytes;
+	auto sendFrameCallback = [&](std::uint32_t, CANDataSpan data, std::shared_ptr<InternalControlFunction>, std::shared_ptr<ControlFunction>, CANIdentifier::CANPriority) {
+		if (canSend)
+		{
+			sentControlBytes.push_back(data[0]);
+		}
+		return canSend;
+	};
+	CANNetworkConfiguration configuration;
+	TransportProtocolManager manager(sendFrameCallback, nullptr, &configuration);
+
+	std::unique_ptr<CANMessageData> data(new CANMessageDataVector(23));
+	ASSERT_TRUE(manager.protocol_transmit_message(0xFEEB, data, originator, nullptr, nullptr, nullptr));
+	canSend = true;
+	manager.update();
+	manager.update();
+	EXPECT_EQ(sentControlBytes, (std::vector<std::uint8_t>{ 32 }));
+}
+
 TEST_F(TransportProtocolTest, RequestToSendWithInvalidSizeIsAborted)
 {
 	auto originator = test_helpers::create_mock_control_function(0x01);
