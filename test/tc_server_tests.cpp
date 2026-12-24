@@ -1760,6 +1760,70 @@ TEST_F(TaskControllerServerTest, DDOPHelper_FirstElementIsTheRootWithoutADeviceE
 	EXPECT_EQ(1, implement.booms.at(0).sections.size());
 }
 
+TEST_F(TaskControllerServerTest, DDOPHelper_ValveDoesNotHideTheSectionsOfABoom)
+{
+	DeviceDescriptorObjectPool ddop(3);
+	ddop.add_device("TEST", "123", "123", "1234567", { 1, 2, 3, 4, 5, 6, 7 }, {}, 0);
+	ddop.add_device_element("Device", 0, 0, isobus::task_controller_object::DeviceElementObject::Type::Device, 1);
+	ddop.add_device_element("MainBoom", 1, 1, isobus::task_controller_object::DeviceElementObject::Type::Function, 11);
+	ddop.add_device_element("Valve", 2, 11, isobus::task_controller_object::DeviceElementObject::Type::Function, 12);
+	ddop.add_device_element("Section1", 3, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 2);
+	ddop.add_device_element("Section2", 4, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 3);
+	ddop.add_device_element("Section3", 5, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 4);
+	ddop.add_device_element("Section4", 6, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 5);
+	ddop.add_device_property("Xoffset", 2000, static_cast<std::uint16_t>(DataDescriptionIndex::DeviceElementOffsetX), 0xFFFF, 20);
+
+	auto mainBoom = std::static_pointer_cast<isobus::task_controller_object::DeviceElementObject>(ddop.get_object_by_id(11));
+	ASSERT_NE(nullptr, mainBoom);
+	mainBoom->add_reference_to_child_object(20);
+
+	const auto implement = DeviceDescriptorObjectPoolHelper::get_implement_geometry(ddop);
+
+	ASSERT_EQ(1, implement.booms.size());
+	EXPECT_EQ(4, implement.booms.at(0).sections.size());
+	EXPECT_TRUE(implement.booms.at(0).subBooms.empty());
+	EXPECT_TRUE(implement.booms.at(0).xOffset_mm.exists());
+	EXPECT_EQ(2000, implement.booms.at(0).xOffset_mm.get());
+}
+
+TEST_F(TaskControllerServerTest, DDOPHelper_SubBoomWithSectionsBesideTheSectionsOfABoom)
+{
+	DeviceDescriptorObjectPool ddop(3);
+	ddop.add_device("TEST", "123", "123", "1234567", { 1, 2, 3, 4, 5, 6, 7 }, {}, 0);
+	ddop.add_device_element("Device", 0, 0, isobus::task_controller_object::DeviceElementObject::Type::Device, 1);
+	ddop.add_device_element("MainBoom", 1, 1, isobus::task_controller_object::DeviceElementObject::Type::Function, 11);
+	ddop.add_device_element("SubBoom", 2, 11, isobus::task_controller_object::DeviceElementObject::Type::Function, 12);
+	ddop.add_device_element("Section1", 3, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 2);
+	ddop.add_device_element("Section2", 4, 12, isobus::task_controller_object::DeviceElementObject::Type::Section, 3);
+
+	const auto implement = DeviceDescriptorObjectPoolHelper::get_implement_geometry(ddop);
+
+	ASSERT_EQ(1, implement.booms.size());
+	EXPECT_TRUE(implement.booms.at(0).sections.empty());
+	ASSERT_EQ(1, implement.booms.at(0).subBooms.size());
+	EXPECT_EQ(2, implement.booms.at(0).subBooms.at(0).elementNumber);
+	ASSERT_EQ(1, implement.booms.at(0).subBooms.at(0).sections.size());
+	EXPECT_EQ(4, implement.booms.at(0).subBooms.at(0).sections.at(0).elementNumber);
+}
+
+TEST_F(TaskControllerServerTest, DDOPHelper_SubBoomWithABinBesideTheSectionsOfABoom)
+{
+	DeviceDescriptorObjectPool ddop(3);
+	ddop.add_device("TEST", "123", "123", "1234567", { 1, 2, 3, 4, 5, 6, 7 }, {}, 0);
+	ddop.add_device_element("Device", 0, 0, isobus::task_controller_object::DeviceElementObject::Type::Device, 1);
+	ddop.add_device_element("MainBoom", 1, 1, isobus::task_controller_object::DeviceElementObject::Type::Function, 11);
+	ddop.add_device_element("SubBoom", 2, 11, isobus::task_controller_object::DeviceElementObject::Type::Function, 12);
+	ddop.add_device_element("Section1", 3, 11, isobus::task_controller_object::DeviceElementObject::Type::Section, 2);
+	ddop.add_device_element("Product", 4, 12, isobus::task_controller_object::DeviceElementObject::Type::Bin, 3);
+
+	const auto implement = DeviceDescriptorObjectPoolHelper::get_implement_geometry(ddop);
+
+	ASSERT_EQ(1, implement.booms.size());
+	EXPECT_TRUE(implement.booms.at(0).sections.empty());
+	ASSERT_EQ(1, implement.booms.at(0).subBooms.size());
+	EXPECT_EQ(2, implement.booms.at(0).subBooms.at(0).elementNumber);
+}
+
 TEST_F(TaskControllerServerTest, DDOPHelper_SectionWidthPriority)
 {
 	// Test that Section uses the working width priority: Actual > Maximum > Default

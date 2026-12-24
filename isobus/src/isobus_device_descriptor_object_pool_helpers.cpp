@@ -171,6 +171,8 @@ namespace isobus
 
 		if (task_controller_object::DeviceElementObject::Type::Function == elementObject->get_type())
 		{
+			const bool hasSections = has_child_element_of_type(ddop, elementObject->get_object_id(), task_controller_object::DeviceElementObject::Type::Section);
+
 			// Accumulate the number of functions under this function.
 			// Need to search the whole pool because elements have parent links, not child links, which is not very efficient.
 			for (std::uint16_t i = 0; i < ddop.size(); i++)
@@ -183,7 +185,13 @@ namespace isobus
 				{
 					if (task_controller_object::DeviceElementObject::Type::Function == std::static_pointer_cast<task_controller_object::DeviceElementObject>(element)->get_type())
 					{
-						boomToPopulate.subBooms.push_back(parse_sub_boom(ddop, std::static_pointer_cast<task_controller_object::DeviceElementObject>(element)));
+						// A function can also be a valve or a sensor, which must not hide the boom's own sections.
+						if (!hasSections ||
+						    has_child_element_of_type(ddop, element->get_object_id(), task_controller_object::DeviceElementObject::Type::Section) ||
+						    has_child_element_of_type(ddop, element->get_object_id(), task_controller_object::DeviceElementObject::Type::Bin))
+						{
+							boomToPopulate.subBooms.push_back(parse_sub_boom(ddop, std::static_pointer_cast<task_controller_object::DeviceElementObject>(element)));
+						}
 					}
 					else if (task_controller_object::DeviceElementObject::Type::Bin == std::static_pointer_cast<task_controller_object::DeviceElementObject>(element)->get_type())
 					{
@@ -408,6 +416,26 @@ namespace isobus
 						set_product_control_information_actual_rate(retVal, object, ddi);
 					}
 				}
+			}
+		}
+		return retVal;
+	}
+
+	bool DeviceDescriptorObjectPoolHelper::has_child_element_of_type(DeviceDescriptorObjectPool &ddop,
+	                                                                 std::uint16_t parentObjectID,
+	                                                                 task_controller_object::DeviceElementObject::Type type)
+	{
+		bool retVal = false;
+
+		for (std::uint16_t i = 0; (i < ddop.size()) && !retVal; i++)
+		{
+			const auto object = ddop.get_object_by_index(i);
+
+			if ((nullptr != object) &&
+			    (task_controller_object::ObjectTypes::DeviceElement == object->get_object_type()))
+			{
+				const auto element = std::static_pointer_cast<task_controller_object::DeviceElementObject>(object);
+				retVal = (parentObjectID == element->get_parent_object()) && (type == element->get_type());
 			}
 		}
 		return retVal;

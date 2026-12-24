@@ -188,6 +188,15 @@ namespace isobus
 		static ProductControlInformation parse_bin(DeviceDescriptorObjectPool &ddop,
 		                                           std::shared_ptr<task_controller_object::DeviceElementObject> elementObject);
 
+		/// @brief Checks if an element of a certain type is directly below an object
+		/// @param[in] ddop The DDOP to search
+		/// @param[in] parentObjectID The object ID of the parent
+		/// @param[in] type The element type to look for
+		/// @returns true if at least one element of that type has the object as its parent, otherwise false
+		static bool has_child_element_of_type(DeviceDescriptorObjectPool &ddop,
+		                                      std::uint16_t parentObjectID,
+		                                      task_controller_object::DeviceElementObject::Type type);
+
 		/// @brief Sets the value and presence based on a DDI match.
 		/// @param[in,out] objectPoolValue The object pool value to set.
 		/// @param[in] property The device property object.
