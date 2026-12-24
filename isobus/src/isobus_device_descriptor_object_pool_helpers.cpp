@@ -94,23 +94,38 @@ namespace isobus
 					    (task_controller_object::ObjectTypes::DeviceElement == currentElementObject->get_object_type()) &&
 					    (std::static_pointer_cast<task_controller_object::DeviceElementObject>(currentElementObject)->get_parent_object() == deviceObject->get_object_id()))
 					{
-						deviceElementObject = std::static_pointer_cast<task_controller_object::DeviceElementObject>(currentElementObject);
+						auto candidate = std::static_pointer_cast<task_controller_object::DeviceElementObject>(currentElementObject);
+						const bool isDeviceType = (task_controller_object::DeviceElementObject::Type::Device == candidate->get_type());
 
-						// All the things we care about are likely in here, under the device element.
-						for (std::uint16_t k = 0; k < ddop.size(); k++)
+						// Other elements, such as a connector, can have the device object as their parent too.
+						// The first one is only used if there is no element of type device.
+						if (isDeviceType || (nullptr == deviceElementObject))
 						{
-							auto potentialFunction = ddop.get_object_by_index(k);
-
-							if ((nullptr != potentialFunction) &&
-							    (task_controller_object::ObjectTypes::DeviceElement == potentialFunction->get_object_type()) &&
-							    (std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction)->get_parent_object() == currentElementObject->get_object_id()) &&
-							    (task_controller_object::DeviceElementObject::Type::Function == std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction)->get_type()))
-							{
-								parse_element(ddop, std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction), retVal);
-								foundFunction = true;
-							}
+							deviceElementObject = candidate;
 						}
-						break;
+
+						if (isDeviceType)
+						{
+							break;
+						}
+					}
+				}
+
+				if (nullptr != deviceElementObject)
+				{
+					// All the things we care about are likely in here, under the device element.
+					for (std::uint16_t k = 0; k < ddop.size(); k++)
+					{
+						auto potentialFunction = ddop.get_object_by_index(k);
+
+						if ((nullptr != potentialFunction) &&
+						    (task_controller_object::ObjectTypes::DeviceElement == potentialFunction->get_object_type()) &&
+						    (std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction)->get_parent_object() == deviceElementObject->get_object_id()) &&
+						    (task_controller_object::DeviceElementObject::Type::Function == std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction)->get_type()))
+						{
+							parse_element(ddop, std::static_pointer_cast<task_controller_object::DeviceElementObject>(potentialFunction), retVal);
+							foundFunction = true;
+						}
 					}
 				}
 
