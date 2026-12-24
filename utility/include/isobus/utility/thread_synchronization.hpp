@@ -116,14 +116,10 @@ class SPSCQueue
 public:
 	/// @brief Constructor for the single-producer single-consumer queue.
 	explicit SPSCQueue(std::size_t size) :
-	  buffer(size), capacity(size)
+	  buffer(std::max<std::size_t>(size, 2)), capacity(buffer.size())
 	{
-		// Validate the size of the queue, if assertion is disabled, set the size to 1.
+		// One slot always stays free, so a buffer of fewer than 2 slots could never hold an item.
 		assert(size > 0 && "The size of the queue must be greater than 0.");
-		if (size == 0)
-		{
-			size = 1;
-		}
 	}
 
 	/// @brief Push an item to the queue.

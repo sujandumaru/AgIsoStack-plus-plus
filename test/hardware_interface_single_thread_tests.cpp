@@ -137,6 +137,27 @@ TEST(HARDWARE_INTERFACE_SINGLE_THREAD_TESTS, UpdateTakesNoMoreThanTheReceiveQueu
 	CANHardwareInterface::set_number_of_can_channels(0);
 }
 
+TEST(HARDWARE_INTERFACE_SINGLE_THREAD_TESTS, ChannelWithAQueueCapacityOfZeroReceives)
+{
+	auto driver = std::make_shared<QueuedFramesPlugin>();
+	CANHardwareInterface::set_number_of_can_channels(1, 0);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, driver);
+	CANHardwareInterface::start();
+
+	std::size_t received = 0;
+	auto listener = CANHardwareInterface::get_can_frame_received_event_dispatcher().add_listener([&received](const CANMessageFrame &) {
+		received++;
+	});
+
+	driver->queue_frames(1);
+	CANHardwareInterface::update();
+	EXPECT_EQ(1u, received);
+
+	CANHardwareInterface::get_can_frame_received_event_dispatcher().remove_listener(listener);
+	CANHardwareInterface::stop();
+	CANHardwareInterface::set_number_of_can_channels(0);
+}
+
 TEST(HARDWARE_INTERFACE_SINGLE_THREAD_TESTS, UpdateStopsReceivingAfterOneUpdateInterval)
 {
 	auto driver = std::make_shared<SlowFramesPlugin>();

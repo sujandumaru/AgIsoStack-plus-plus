@@ -302,6 +302,28 @@ TEST(HARDWARE_INTERFACE_TESTS, UpdateReturnsWhileTheDriverKeepsReceiving)
 }
 #endif
 
+TEST(HARDWARE_INTERFACE_TESTS, ChannelWithAQueueCapacityOfOneTransmits)
+{
+	auto sender = std::make_shared<VirtualCANPlugin>();
+	auto receiver = std::make_shared<VirtualCANPlugin>();
+	CANHardwareInterface::set_number_of_can_channels(1, 1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, sender);
+	CANHardwareInterface::start(false);
+
+	CANMessageFrame frame = {};
+	frame.identifier = 0x613;
+	frame.dataLength = 1;
+	EXPECT_TRUE(CANHardwareInterface::transmit_can_frame(frame));
+	CANHardwareInterface::update();
+
+	CANMessageFrame received = {};
+	EXPECT_TRUE(receiver->read_frame(received, 1000));
+	EXPECT_EQ(0x613u, received.identifier);
+
+	CANHardwareInterface::stop();
+	CANHardwareInterface::set_number_of_can_channels(0);
+}
+
 TEST(HARDWARE_INTERFACE_TESTS, MessageFrameSentEventListener)
 {
 	auto receiver = std::make_shared<VirtualCANPlugin>();

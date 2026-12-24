@@ -42,7 +42,7 @@ namespace isobus
 	CANHardwareInterface CANHardwareInterface::SINGLETON;
 
 	CANHardwareInterface::CANHardware::CANHardware(std::size_t queueCapacity) :
-	  messagesToBeTransmittedQueue(queueCapacity), receivedMessagesQueue(queueCapacity), maxFramesReceivedPerUpdate(queueCapacity)
+	  messagesToBeTransmittedQueue(queueCapacity), receivedMessagesQueue(queueCapacity), maxFramesReceivedPerUpdate(std::max<std::size_t>(queueCapacity, 1))
 	{
 	}
 
