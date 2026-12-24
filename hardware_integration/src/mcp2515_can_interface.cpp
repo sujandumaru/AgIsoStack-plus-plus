@@ -11,6 +11,7 @@
 #include "isobus/utility/system_timing.hpp"
 #include "isobus/utility/to_string.hpp"
 
+#include <algorithm>
 #include <thread>
 
 namespace isobus
@@ -251,14 +252,12 @@ namespace isobus
 				// TODO: Handle remote frames
 			}
 
-			canFrame.dataLength = (buffer[5] & 0x0F);
-			if (isobus::CAN_DATA_LENGTH >= canFrame.dataLength)
+			// Classical CAN allows a length code of 9 to 15 on the bus, which means 8 data bytes
+			canFrame.dataLength = std::min(static_cast<std::uint8_t>(buffer[5] & 0x0F), CAN_DATA_LENGTH);
+			if ((read_register(dataRegister, canFrame.data, canFrame.dataLength)) &&
+			    (modify_register(MCPRegister::CANINTF, intfMask, 0)))
 			{
-				if ((read_register(dataRegister, canFrame.data, canFrame.dataLength)) &&
-				    (modify_register(MCPRegister::CANINTF, intfMask, 0)))
-				{
-					retVal = true;
-				}
+				retVal = true;
 			}
 		}
 		return retVal;
