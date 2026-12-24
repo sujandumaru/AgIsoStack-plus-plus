@@ -81,8 +81,10 @@ if("TWAI" IN_LIST CAN_DRIVER)
   list(APPEND HARDWARE_INTEGRATION_INCLUDE "twai_plugin.hpp")
 endif()
 if("MCP2515" IN_LIST CAN_DRIVER)
-  list(APPEND HARDWARE_INTEGRATION_SRC "mcp2515_can_interface.cpp")
-  list(APPEND HARDWARE_INTEGRATION_INCLUDE "mcp2515_can_interface.hpp")
+  list(APPEND HARDWARE_INTEGRATION_SRC "mcp2515_can_interface.cpp"
+       "spi_transaction_frame.cpp")
+  list(APPEND HARDWARE_INTEGRATION_INCLUDE "mcp2515_can_interface.hpp"
+       "spi_hardware_plugin.hpp" "spi_transaction_frame.hpp")
   if(ESP_PLATFORM)
     list(APPEND HARDWARE_INTEGRATION_SRC "spi_interface_esp.cpp")
     list(APPEND HARDWARE_INTEGRATION_INCLUDE "spi_interface_esp.hpp")
