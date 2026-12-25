@@ -1836,9 +1836,14 @@ namespace isobus
 		forget_working_set_members(source);
 		remove_working_set_member(source->get_NAME());
 
+		// The count includes the master, so 0 means that it no longer needs its working set
+		if (0 == message.get_uint8_at(0))
+		{
+			announcedWorkingSetMasters.erase(std::remove(announcedWorkingSetMasters.begin(), announcedWorkingSetMasters.end(), source), announcedWorkingSetMasters.end());
+		}
 		// A managed working set master also sends this when another node requests it, which is not a restart
-		if ((nullptr == get_managed_working_set(source)) &&
-		    (announcedWorkingSetMasters.end() == std::find(announcedWorkingSetMasters.begin(), announcedWorkingSetMasters.end(), source)))
+		else if ((nullptr == get_managed_working_set(source)) &&
+		         (announcedWorkingSetMasters.end() == std::find(announcedWorkingSetMasters.begin(), announcedWorkingSetMasters.end(), source)))
 		{
 			announcedWorkingSetMasters.push_back(source);
 		}

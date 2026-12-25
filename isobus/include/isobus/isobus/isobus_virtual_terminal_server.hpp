@@ -1865,6 +1865,7 @@ namespace isobus
 		/// @brief Remembers a Working Set Master message from a control function this server does not manage,
 		/// which a version 2 or prior client has to send before it can be managed.
 		/// It also forgets the members the master announced before, as the member messages after it define the set again (ISO 11783-7 10.2 a and d).
+		/// A message with 0 members withdraws the working set, so it is not remembered and an earlier one is forgotten.
 		/// @param[in] message The Working Set Master message
 		void process_working_set_master_message(const CANMessage &message);
 

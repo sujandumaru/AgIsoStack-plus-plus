@@ -3843,6 +3843,47 @@ TEST_F(VirtualTerminalServerBusTest, Version2ClientIsOnlyManagedAfterAWorkingSet
 	EXPECT_TRUE(managedAfterRestart);
 }
 
+TEST_F(VirtualTerminalServerBusTest, Version2ClientIsNotManagedAfterAWorkingSetMasterMessageWithoutMembers)
+{
+	receive_working_set_master_with_members_from_client(client, 0x00);
+	const bool nacked = is_nacked(internalECU, client, testPlugin, { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	const bool managed = is_managed(internalECU, client, testPlugin);
+
+	EXPECT_TRUE(nacked);
+	EXPECT_FALSE(managed);
+}
+
+TEST_F(VirtualTerminalServerBusTest, Version2ClientIsNotManagedAfterItWithdrawsItsWorkingSet)
+{
+	receive_working_set_master_with_members_from_client(client, 0x01);
+	receive_working_set_master_with_members_from_client(client, 0x00);
+	const bool nacked = is_nacked(internalECU, client, testPlugin, { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	const bool managed = is_managed(internalECU, client, testPlugin);
+
+	EXPECT_TRUE(nacked);
+	EXPECT_FALSE(managed);
+}
+
+TEST_F(VirtualTerminalServerBusTest, Version2ClientIsManagedWhenItAnnouncesAWorkingSetAfterWithdrawingIt)
+{
+	receive_working_set_master_with_members_from_client(client, 0x00);
+	receive_working_set_master_with_members_from_client(client, 0x01);
+	receive_from_client(internalECU, client, { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	const bool managed = is_managed(internalECU, client, testPlugin);
+
+	EXPECT_TRUE(managed);
+}
+
+TEST_F(VirtualTerminalServerBusTest, ManagedClientStaysManagedAfterAWorkingSetMasterMessageWithoutMembers)
+{
+	receive_working_set_master_with_members_from_client(client, 0x01);
+	receive_from_client(internalECU, client, { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_working_set_master_with_members_from_client(client, 0x00);
+	const bool managed = is_managed(internalECU, client, testPlugin);
+
+	EXPECT_TRUE(managed);
+}
+
 TEST_F(VirtualTerminalServerBusTest, NotAvailableInitiatingByteDoesNotStartAVersion3Client)
 {
 	// 0xFF in byte 2 is "not available", not a set Initiating bit
@@ -4038,6 +4079,18 @@ TEST_F(VirtualTerminalServerWorkingSetMemberTest, MemberCommandActsOnThePoolOfIt
 	EXPECT_EQ(client->get_address(), static_cast<std::uint8_t>(response.identifier >> 8));
 	EXPECT_EQ(0x00, response.data[4]);
 	EXPECT_EQ(0x05, server->managedWorkingSetList.front()->get_working_set_object()->get_background_color());
+}
+
+TEST_F(VirtualTerminalServerWorkingSetMemberTest, MemberCommandIsNackedAfterItsMasterSendsAWorkingSetMasterMessageWithoutMembers)
+{
+	ASSERT_TRUE(connect_master_and_member(3));
+
+	const bool nackedAsMember = is_nacked(internalECU, member, testPlugin, { 0xA7, 0x00, 0x00, 0x05, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_working_set_master_with_members_from_client(client, 0x00);
+	const bool nackedAfterwards = is_nacked(internalECU, member, testPlugin, { 0xA7, 0x00, 0x00, 0x05, 0xFF, 0xFF, 0xFF, 0xFF });
+
+	EXPECT_FALSE(nackedAsMember);
+	EXPECT_TRUE(nackedAfterwards);
 }
 
 // ISO 11783-6 Table 1, configuration 4
