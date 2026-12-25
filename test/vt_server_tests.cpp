@@ -7123,6 +7123,24 @@ protected:
 		EXPECT_TRUE(read_vt_frames().empty());
 	}
 
+	// Deselecting Input Boolean 11 plays an audio signal with 1 activation, selecting Input Boolean 13 one with 2 activations
+	void add_focus_macros()
+	{
+		send_pool_update({ 0x0B, 0x00, 0x07, 0x00, 0x0A, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x01, 0x01, 0x14, 0x01, 0x0D, 0x00, 0x07, 0x00, 0x0A, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x01, 0x01, 0x13, 0x02, 0x01, 0x00, 0x1C, 0x08, 0x00, 0xA3, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x1C, 0x08, 0x00, 0xA3, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+		ASSERT_TRUE(pool_update_succeeded());
+		EXPECT_TRUE(read_vt_frames().empty());
+	}
+
+	std::vector<std::uint16_t> audio_signal_activations() const
+	{
+		std::vector<std::uint16_t> activations;
+		for (const auto &signal : server->audioSignals)
+		{
+			activations.push_back(signal[0]);
+		}
+		return activations;
+	}
+
 	std::string string_variable_value(std::uint16_t objectID) const
 	{
 		return std::static_pointer_cast<StringVariable>(workingSet->get_object_by_id(objectID))->get_value();
@@ -7730,6 +7748,39 @@ TEST_F(VirtualTerminalServerOpenInputTest, SelectingNullWithTheFocusOptionRemove
 	EXPECT_EQ(NULL_OBJECT_ID, workingSet->get_object_focus());
 	EXPECT_EQ(1U, focusEvents);
 	EXPECT_EQ(NULL_OBJECT_ID, lastFocusedObject);
+}
+
+TEST_F(VirtualTerminalServerOpenInputTest, SelectingAnotherObjectRunsTheDeselectionMacroThenTheSelectionMacro)
+{
+	add_focus_macros();
+	send({ 0xA2, 0x0B, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Select Input Boolean 11
+
+	const auto frames = send({ 0xA2, 0x0D, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Select Input Boolean 13
+
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xA2 }), functions_of(frames));
+	EXPECT_EQ((std::vector<std::uint16_t>{ 1, 2 }), audio_signal_activations());
+}
+
+TEST_F(VirtualTerminalServerOpenInputTest, SelectingTheFocusedObjectAgainRunsNoDeselectionMacro)
+{
+	add_focus_macros();
+	send({ 0xA2, 0x0B, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Select Input Boolean 11
+
+	const auto frames = send({ 0xA2, 0x0B, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xA2 }), functions_of(frames));
+	EXPECT_TRUE(audio_signal_activations().empty());
+}
+
+TEST_F(VirtualTerminalServerOpenInputTest, SelectingNullRunsTheDeselectionMacro)
+{
+	add_focus_macros();
+	send({ 0xA2, 0x0B, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Select Input Boolean 11
+
+	const auto frames = send({ 0xA2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xA2 }), functions_of(frames));
+	EXPECT_EQ((std::vector<std::uint16_t>{ 1 }), audio_signal_activations());
 }
 
 TEST_F(VirtualTerminalServerOpenInputTest, SelectingNullWhileAnInputIsOpenIsRefused)

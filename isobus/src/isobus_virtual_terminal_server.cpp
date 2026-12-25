@@ -4630,6 +4630,8 @@ namespace isobus
 				if (0 == errorBitfield)
 				{
 					const bool openForInput = (0 == option);
+					const std::uint16_t previousFocus = managedWorkingSet->get_object_focus();
+					const auto deselectedObject = (objectID != previousFocus) ? managedWorkingSet->get_object_by_id(previousFocus) : nullptr;
 					managedWorkingSet->set_object_focus(objectID);
 					if (openForInput)
 					{
@@ -4650,6 +4652,15 @@ namespace isobus
 						send_select_input_object_response(objectID, 0, openedForEdit ? SelectInputObjectResponse::ObjectIsOpenedForEdit : SelectInputObjectResponse::ObjectIsSelected, message.get_source_control_function());
 						// Navigating to or activating an input object ends a mask lock like operator input does (ISO 11783-6:2018 F.46, F.47 byte 3 bit 6)
 						release_mask_lock(managedWorkingSet);
+					}
+
+					if (nullptr != deselectedObject)
+					{
+						process_macro(deselectedObject, EventID::OnInputFieldDeselection, deselectedObject->get_object_type(), managedWorkingSet);
+					}
+
+					if (NULL_OBJECT_ID != objectID)
+					{
 						process_macro(targetObject, EventID::OnInputFieldSelection, targetObject->get_object_type(), managedWorkingSet);
 					}
 				}
