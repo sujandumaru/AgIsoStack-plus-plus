@@ -1409,15 +1409,12 @@ namespace isobus
 		{
 			if (VirtualTerminalObjectType::ObjectPointer == newNameObject->get_object_type())
 			{
-				if (newNameObject->get_number_children() > 0)
-				{
-					auto label = get_object_by_id(newNameObject->get_child_id(0), objectPool);
+				auto label = get_object_by_id(std::static_pointer_cast<ObjectPointer>(newNameObject)->get_value(), objectPool);
 
-					if ((nullptr != label) &&
-					    (VirtualTerminalObjectType::OutputString == label->get_object_type()))
-					{
-						retVal = true;
-					}
+				if ((nullptr != label) &&
+				    (VirtualTerminalObjectType::OutputString == label->get_object_type()))
+				{
+					retVal = true;
 				}
 			}
 			else
@@ -7233,14 +7230,7 @@ namespace isobus
 
 				case AttributeName::Value:
 				{
-					if (get_number_children() > 0)
-					{
-						returnedAttributeData = get_child_id(0);
-					}
-					else
-					{
-						returnedAttributeData = NULL_OBJECT_ID;
-					}
+					returnedAttributeData = get_value();
 					retVal = true;
 				}
 				break;
@@ -8300,23 +8290,11 @@ namespace isobus
 					}
 					else if (VirtualTerminalObjectType::ObjectPointer == titleObject->get_object_type())
 					{
-						if (0 == titleObject->get_number_children())
+						auto pointedObject = get_object_by_id(std::static_pointer_cast<ObjectPointer>(titleObject)->get_value(), objectPool);
+
+						if ((nullptr == pointedObject) || (VirtualTerminalObjectType::OutputString != pointedObject->get_object_type()))
 						{
 							anyWrongChildType = true;
-						}
-						else
-						{
-							std::uint16_t titleObjectPointedTo = std::static_pointer_cast<ObjectPointer>(titleObject)->get_child_id(0);
-							auto child = get_object_by_id(titleObjectPointedTo, objectPool);
-
-							if ((nullptr != child) && (VirtualTerminalObjectType::OutputString == child->get_object_type()))
-							{
-								// Valid
-							}
-							else
-							{
-								anyWrongChildType = true;
-							}
 						}
 					}
 					else
@@ -8347,23 +8325,11 @@ namespace isobus
 					}
 					else if (VirtualTerminalObjectType::ObjectPointer == nameObject->get_object_type())
 					{
-						if (0 == nameObject->get_number_children())
+						auto pointedObject = get_object_by_id(std::static_pointer_cast<ObjectPointer>(nameObject)->get_value(), objectPool);
+
+						if ((nullptr == pointedObject) || (VirtualTerminalObjectType::OutputString != pointedObject->get_object_type()))
 						{
 							anyWrongChildType = true;
-						}
-						else
-						{
-							std::uint16_t titleObjectPointedTo = std::static_pointer_cast<ObjectPointer>(nameObject)->get_child_id(0);
-							auto child = get_object_by_id(titleObjectPointedTo, objectPool);
-
-							if ((nullptr != child) && (VirtualTerminalObjectType::OutputString == child->get_object_type()))
-							{
-								// Valid
-							}
-							else
-							{
-								anyWrongChildType = true;
-							}
 						}
 					}
 					else

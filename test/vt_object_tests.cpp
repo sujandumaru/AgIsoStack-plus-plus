@@ -677,7 +677,7 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, KeyGroupTests)
 	auto objectPointer = std::make_shared<ObjectPointer>();
 	objectPointer->set_id(400);
 	objects[objectPointer->get_id()] = objectPointer;
-	objectPointer->add_child(key->get_id(), 0, 0);
+	objectPointer->set_value(key->get_id());
 	keyGroup->add_child(objectPointer->get_id(), 0, 0);
 
 	// It should still be valid
@@ -687,7 +687,6 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, KeyGroupTests)
 	auto container = std::make_shared<Container>();
 	container->set_id(500);
 	objects[container->get_id()] = container;
-	objectPointer->remove_child(key->get_id(), 0, 0);
 	objectPointer->set_value(container->get_id());
 
 	// It should be invalid
@@ -741,7 +740,7 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, KeyGroupNameMustReferenceAnExistingObject)
 	objects[name->get_id()] = name;
 	keyGroup->set_name_object_id(name->get_id());
 	danglingPointer->set_id(300);
-	danglingPointer->add_child(400, 0, 0);
+	danglingPointer->set_value(400);
 	objects[danglingPointer->get_id()] = danglingPointer;
 
 	EXPECT_FALSE(keyGroup->set_attribute(static_cast<std::uint8_t>(KeyGroup::AttributeName::Name), 400, objects, error));
@@ -751,6 +750,42 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, KeyGroupNameMustReferenceAnExistingObject)
 	EXPECT_EQ(name->get_id(), keyGroup->get_name_object_id());
 
 	keyGroup->set_name_object_id(400);
+	EXPECT_FALSE(keyGroup->get_is_valid(objects));
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, KeyGroupNameCanBeAnObjectPointerToAnOutputString)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+	auto keyGroup = std::make_shared<KeyGroup>();
+	auto namePointer = std::make_shared<ObjectPointer>();
+	const std::uint8_t nameAttribute = static_cast<std::uint8_t>(KeyGroup::AttributeName::Name);
+	VTObject::AttributeError error = VTObject::AttributeError::AnyOtherError;
+
+	keyGroup->set_id(100);
+	objects[keyGroup->get_id()] = keyGroup;
+	objects[200] = std::make_shared<OutputString>();
+	objects[201] = std::make_shared<Container>();
+	namePointer->set_id(300);
+	objects[namePointer->get_id()] = namePointer;
+
+	namePointer->set_value(200);
+	EXPECT_TRUE(keyGroup->set_attribute(nameAttribute, namePointer->get_id(), objects, error));
+	EXPECT_EQ(namePointer->get_id(), keyGroup->get_name_object_id());
+	EXPECT_TRUE(keyGroup->get_is_valid(objects));
+
+	// A Container is not a valid name
+	namePointer->set_value(201);
+	EXPECT_FALSE(keyGroup->set_attribute(nameAttribute, namePointer->get_id(), objects, error));
+	EXPECT_EQ(VTObject::AttributeError::InvalidValue, error);
+	EXPECT_FALSE(keyGroup->get_is_valid(objects));
+
+	// Object 400 does not exist
+	namePointer->set_value(400);
+	EXPECT_FALSE(keyGroup->set_attribute(nameAttribute, namePointer->get_id(), objects, error));
+	EXPECT_FALSE(keyGroup->get_is_valid(objects));
+
+	namePointer->set_value(NULL_OBJECT_ID);
+	EXPECT_FALSE(keyGroup->set_attribute(nameAttribute, namePointer->get_id(), objects, error));
 	EXPECT_FALSE(keyGroup->get_is_valid(objects));
 }
 
@@ -3449,6 +3484,68 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, WindowMaskTests)
 	EXPECT_EQ(testValue, 1);
 }
 
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, WindowMaskTitleCanBeAnObjectPointerToAnOutputString)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+	WindowMask windowMask;
+	auto titlePointer = std::make_shared<ObjectPointer>();
+
+	objects[100] = std::make_shared<OutputString>();
+	objects[101] = std::make_shared<PictureGraphic>();
+	objects[102] = std::make_shared<OutputNumber>();
+	objects[103] = titlePointer;
+	windowMask.set_window_type(WindowMask::WindowType::NumericOutputValueNoUnits1x1);
+	windowMask.set_title_object_id(103);
+	windowMask.set_name_object_id(100);
+	windowMask.set_icon_object_id(101);
+	windowMask.add_child(102, 0, 0);
+
+	titlePointer->set_value(100);
+	EXPECT_TRUE(windowMask.get_is_valid(objects));
+
+	// A Picture Graphic is not a valid title
+	titlePointer->set_value(101);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+
+	// Object 400 does not exist
+	titlePointer->set_value(400);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+
+	titlePointer->set_value(NULL_OBJECT_ID);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, WindowMaskNameCanBeAnObjectPointerToAnOutputString)
+{
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+	WindowMask windowMask;
+	auto namePointer = std::make_shared<ObjectPointer>();
+
+	objects[100] = std::make_shared<OutputString>();
+	objects[101] = std::make_shared<PictureGraphic>();
+	objects[102] = std::make_shared<OutputNumber>();
+	objects[103] = namePointer;
+	windowMask.set_window_type(WindowMask::WindowType::NumericOutputValueNoUnits1x1);
+	windowMask.set_name_object_id(103);
+	windowMask.set_title_object_id(100);
+	windowMask.set_icon_object_id(101);
+	windowMask.add_child(102, 0, 0);
+
+	namePointer->set_value(100);
+	EXPECT_TRUE(windowMask.get_is_valid(objects));
+
+	// A Picture Graphic is not a valid name
+	namePointer->set_value(101);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+
+	// Object 400 does not exist
+	namePointer->set_value(400);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+
+	namePointer->set_value(NULL_OBJECT_ID);
+	EXPECT_FALSE(windowMask.get_is_valid(objects));
+}
+
 TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ExternalObjectPointerTests)
 {
 	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
@@ -3531,6 +3628,21 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ObjectPointerTests)
 
 	EXPECT_TRUE(externalObject->get_attribute(static_cast<std::uint8_t>(ObjectPointer::AttributeName::Type), testValue));
 	EXPECT_EQ(testValue, static_cast<std::uint8_t>(VirtualTerminalObjectType::ObjectPointer));
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ObjectPointerValueAttributeIsTheObjectItPointsTo)
+{
+	ObjectPointer objectPointer;
+	const std::uint8_t valueAttribute = static_cast<std::uint8_t>(ObjectPointer::AttributeName::Value);
+	std::uint32_t attributeData = 0;
+
+	objectPointer.set_value(200);
+	EXPECT_TRUE(objectPointer.get_attribute(valueAttribute, attributeData));
+	EXPECT_EQ(200U, attributeData);
+
+	objectPointer.set_value(NULL_OBJECT_ID);
+	EXPECT_TRUE(objectPointer.get_attribute(valueAttribute, attributeData));
+	EXPECT_EQ(NULL_OBJECT_ID, attributeData);
 }
 
 TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, AuxiliaryInputType1Tests)

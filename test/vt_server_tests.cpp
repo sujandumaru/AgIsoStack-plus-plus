@@ -2427,6 +2427,31 @@ TEST_F(VirtualTerminalServerBusTest, GetAttributeValueAnswersReadOnlyAndTypeAttr
 	EXPECT_EQ((std::vector<std::uint8_t>{ 0xB9, 0x07, 0x00, 0x05, 0xFF, 0xFF, 0x00, 0x00 }), payload_of(scaledValueResponse));
 }
 
+TEST_F(VirtualTerminalServerBusTest, GetAttributeValueOfAnObjectPointerAnswersWithItsCurrentTarget)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version4;
+	CANMessageFrame uploadedTargetResponse = {};
+	CANMessageFrame changeResponse = {};
+	CANMessageFrame changedTargetResponse = {};
+
+	// Object Pointer 6 points to Input Boolean 3
+	std::vector<std::uint8_t> pool = INPUT_AND_CONTAINER_OBJECT_POOL;
+	pool.insert(pool.end(), { 0x06, 0x00, 0x1B, 0x03, 0x00 });
+
+	const bool connected = upload_pool(pool);
+	const bool uploadedTargetAnswered = send_and_poll({ 0xB9, 0x06, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF }, uploadedTargetResponse);
+	const bool changeAnswered = send_and_poll({ 0xA8, 0x06, 0x00, 0xFF, 0x04, 0x00, 0x00, 0x00 }, changeResponse);
+	const bool changedTargetAnswered = send_and_poll({ 0xB9, 0x06, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF }, changedTargetResponse);
+
+	ASSERT_TRUE(connected);
+	ASSERT_TRUE(uploadedTargetAnswered);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xB9, 0x06, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00 }), payload_of(uploadedTargetResponse));
+	ASSERT_TRUE(changeAnswered);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xA8, 0x06, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00 }), payload_of(changeResponse));
+	ASSERT_TRUE(changedTargetAnswered);
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0xB9, 0x06, 0x00, 0x01, 0x04, 0x00, 0x00, 0x00 }), payload_of(changedTargetResponse));
+}
+
 TEST_F(VirtualTerminalServerBusTest, GetAttributeValueIsNotAnsweredBeforeVersion4)
 {
 	CANMessageFrame response = {};
