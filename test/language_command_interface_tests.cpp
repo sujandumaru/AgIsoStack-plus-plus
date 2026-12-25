@@ -192,6 +192,26 @@ TEST_F(LanguageCommandInterfaceTest, MessageContentParsing)
 	CANNetworkManager::CANNetwork.deactivate_control_function(internalECU);
 }
 
+TEST_F(LanguageCommandInterfaceTest, UnusedBitsDoNotChangeTheReceivedValues)
+{
+	LanguageCommandInterface interfaceUnderTest(nullptr);
+	const CANIdentifier identifier(CANIdentifier::Type::Extended, 0xFE0F, CANIdentifier::CANPriority::PriorityDefault6, 0xFF, 0x81);
+
+	// Point and 12 hour time, with the unused bits at 0
+	const CANMessage unusedBitsAtZero(CANMessage::Type::Receive, identifier, { 'd', 'e', 0x50, 0x00, 0x00, 0x00, 'D', 'E' }, nullptr, nullptr, 0);
+	interfaceUnderTest.process_rx_message(unusedBitsAtZero, &interfaceUnderTest);
+	EXPECT_EQ("de", interfaceUnderTest.get_language_code());
+	EXPECT_EQ(LanguageCommandInterface::DecimalSymbols::Point, interfaceUnderTest.get_commanded_decimal_symbol());
+	EXPECT_EQ(LanguageCommandInterface::TimeFormats::TwelveHourAmPm, interfaceUnderTest.get_commanded_time_format());
+
+	// The same settings, with the unused bits at 1 and another language to see that the message was read
+	const CANMessage unusedBitsAtOne(CANMessage::Type::Receive, identifier, { 'f', 'r', 0x5F, 0x00, 0x00, 0x00, 'F', 'R' }, nullptr, nullptr, 0);
+	interfaceUnderTest.process_rx_message(unusedBitsAtOne, &interfaceUnderTest);
+	EXPECT_EQ("fr", interfaceUnderTest.get_language_code());
+	EXPECT_EQ(LanguageCommandInterface::DecimalSymbols::Point, interfaceUnderTest.get_commanded_decimal_symbol());
+	EXPECT_EQ(LanguageCommandInterface::TimeFormats::TwelveHourAmPm, interfaceUnderTest.get_commanded_time_format());
+}
+
 TEST_F(LanguageCommandInterfaceTest, SettersAndTransmitting)
 {
 	VirtualCANPlugin testPlugin;
@@ -303,6 +323,7 @@ TEST_F(LanguageCommandInterfaceTest, SettersAndTransmitting)
 	EXPECT_EQ(0x18FE0F49, testFrame.identifier);
 	EXPECT_EQ('e', testFrame.data[0]);
 	EXPECT_EQ('n', testFrame.data[1]);
+	EXPECT_EQ(0x0F, testFrame.data[2] & 0x0F);
 	EXPECT_EQ(static_cast<std::uint8_t>(LanguageCommandInterface::TimeFormats::TwelveHourAmPm), (testFrame.data[2] >> 4) & 0x03);
 	EXPECT_EQ(static_cast<std::uint8_t>(LanguageCommandInterface::DecimalSymbols::Comma), (testFrame.data[2] >> 6) & 0x03);
 	EXPECT_EQ(static_cast<std::uint8_t>(LanguageCommandInterface::DateFormats::yyyymmdd), testFrame.data[3]);

@@ -7,6 +7,7 @@
 #include "isobus/utility/system_timing.hpp"
 
 #include "helpers/control_function_helpers.hpp"
+#include "helpers/messaging_helpers.hpp"
 #include "helpers/test_fixture.hpp"
 
 #include <cmath>
@@ -152,6 +153,7 @@ TEST_F(GuidanceTest, GuidanceMessages)
 		EXPECT_EQ(0, ((testFrame.data[2] >> 4) & 0x03));
 		EXPECT_EQ(0, ((testFrame.data[2] >> 6) & 0x03));
 		EXPECT_EQ(3, ((testFrame.data[3] >> 5) & 0x07));
+		EXPECT_EQ(0x1F, (testFrame.data[3] & 0x1F));
 		EXPECT_EQ(27, ((testFrame.data[4]) & 0x3F));
 		EXPECT_EQ(1, ((testFrame.data[4] >> 6) & 0x03));
 		EXPECT_EQ(0xFF, testFrame.data[5]);
@@ -349,6 +351,38 @@ TEST_F(GuidanceTest, ListenOnlyModeAndDecoding)
 	EXPECT_EQ(0, interfaceUnderTest.get_number_received_guidance_system_command_sources());
 	EXPECT_EQ(nullptr, interfaceUnderTest.get_received_guidance_machine_info(0));
 	EXPECT_EQ(nullptr, interfaceUnderTest.get_received_guidance_system_command(0));
+}
+
+TEST_F(GuidanceTest, UnusedBitsOfMachineInfoDoNotChangeTheReceivedValues)
+{
+	CANNetworkManager::CANNetwork.update(); // Initializes the network manager, which drops frames until then
+
+	TestGuidanceInterface interfaceUnderTest(nullptr, nullptr);
+	interfaceUnderTest.initialize();
+	test_helpers::force_claim_partnered_control_function(0x4A, 0);
+
+	bool wasChanged = false;
+	interfaceUnderTest.get_guidance_machine_info_event_publisher().add_listener([&wasChanged](const std::shared_ptr<AgriculturalGuidanceInterface::GuidanceMachineInfo>, bool changed) { wasChanged = changed; });
+
+	// Limited low, with the unused bits at 0
+	CANMessageFrame testFrame = test_helpers::create_message_frame_raw(0x0CACFF4A, { 0x80, 0x7D, 0x55, 0x60, 0x64, 0xFF, 0xFF, 0xFF });
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(testFrame);
+	CANNetworkManager::CANNetwork.update();
+	interfaceUnderTest.update();
+
+	const auto machineInfo = interfaceUnderTest.get_received_guidance_machine_info(0);
+	ASSERT_NE(nullptr, machineInfo);
+	EXPECT_EQ(AgriculturalGuidanceInterface::GuidanceMachineInfo::GuidanceLimitStatus::LimitedLow, machineInfo->get_guidance_limit_status());
+	EXPECT_TRUE(wasChanged);
+
+	// The same message, with the unused bits at 1
+	testFrame.data[3] = 0x7F;
+	CANNetworkManager::CANNetwork.process_receive_can_message_frame(testFrame);
+	CANNetworkManager::CANNetwork.update();
+	interfaceUnderTest.update();
+
+	EXPECT_EQ(AgriculturalGuidanceInterface::GuidanceMachineInfo::GuidanceLimitStatus::LimitedLow, machineInfo->get_guidance_limit_status());
+	EXPECT_FALSE(wasChanged);
 }
 
 TEST_F(GuidanceTest, DiscardsMessagesThatWaitedOutTheTimeout)

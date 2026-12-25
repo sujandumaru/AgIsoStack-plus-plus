@@ -939,7 +939,7 @@ TEST_F(VirtualTerminalServerBusTest, LanguageCommandFromAnotherControlFunctionKe
 	CANMessageFrame frame = {};
 	ASSERT_TRUE(testPlugin.read_frame(frame));
 	EXPECT_EQ(languageCommandPGN, CANIdentifier(frame.identifier).get_parameter_group_number());
-	const std::vector<std::uint8_t> expected = { 'e', 'n', 0x50, 0x03, 0x12, 0x00, 'U', 'S' };
+	const std::vector<std::uint8_t> expected = { 'e', 'n', 0x5F, 0x03, 0x12, 0x00, 'U', 'S' };
 	EXPECT_EQ(expected, std::vector<std::uint8_t>(frame.data, frame.data + frame.dataLength));
 }
 

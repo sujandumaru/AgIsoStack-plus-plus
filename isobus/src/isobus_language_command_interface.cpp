@@ -173,7 +173,8 @@ namespace isobus
 				const bool hasCountryCode = (countryCode.length() >= 2);
 				buffer = std::array<std::uint8_t, CAN_DATA_LENGTH>{ { static_cast<std::uint8_t>(languageCode[0]),
 					                                                    static_cast<std::uint8_t>(languageCode[1]),
-					                                                    static_cast<std::uint8_t>((static_cast<std::uint8_t>(timeFormat) << 4) |
+					                                                    static_cast<std::uint8_t>(0x0F |
+					                                                                              (static_cast<std::uint8_t>(timeFormat) << 4) |
 					                                                                              (static_cast<std::uint8_t>(decimalSymbol) << 6)),
 					                                                    static_cast<std::uint8_t>(dateFormat),
 					                                                    static_cast<std::uint8_t>(static_cast<std::uint8_t>(massUnitSystem) |
