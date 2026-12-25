@@ -178,7 +178,7 @@ namespace isobus
 			bool send(const HeartbeatInterface &parent);
 
 			std::shared_ptr<ControlFunction> controlFunction; ///< The CF that is sending the message
-			std::uint32_t timestamp_ms; ///< The last time the message was sent by the associated control function
+			std::uint32_t timestamp_ms; ///< The last time a message was received from the control function or, for internal control functions, when the last sent heartbeat was due
 			std::uint8_t sequenceCounter = static_cast<std::uint8_t>(SequenceCounterSpecialValue::Initial); ///< The sequence counter used to validate the heartbeat. Counts from 0-250 normally.
 			ReceiveState state = ReceiveState::Operational; ///< For received heartbeats, whether the sender is in an error state
 			std::uint8_t correctMessagesInARow = 0; ///< For received heartbeats, the correct sequential messages counted towards recovery

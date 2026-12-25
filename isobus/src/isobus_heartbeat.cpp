@@ -234,7 +234,7 @@ namespace isobus
 		                                     CANIdentifier::CANPriority::Priority3);
 		if (retVal)
 		{
-			timestamp_ms = SystemTiming::get_timestamp_ms();
+			timestamp_ms = SystemTiming::get_next_period_start_ms(timestamp_ms, SEQUENCE_REPETITION_RATE_MS);
 		}
 		return retVal;
 	}
@@ -504,7 +504,7 @@ namespace isobus
 					if (!managedHeartbeat->sending)
 					{
 						managedHeartbeat->sending = true;
-						managedHeartbeat->timestamp_ms = 0; // Heartbeat will be sent on next update
+						managedHeartbeat->timestamp_ms = SystemTiming::get_timestamp_ms() - SEQUENCE_REPETITION_RATE_MS; // Due now, so the heartbeat will be sent on next update
 					}
 
 					const auto pgn = static_cast<std::uint32_t>(CANLibParameterGroupNumber::HeartbeatMessage);

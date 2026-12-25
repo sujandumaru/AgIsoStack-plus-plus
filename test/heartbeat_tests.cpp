@@ -728,6 +728,15 @@ protected:
 		return first_data_bytes(0x0CF0E465);
 	}
 
+	/// @brief Runs update() after the given delay and returns the counters of the heartbeats it sent
+	std::vector<std::uint8_t> counters_sent_after_ms(std::uint32_t delay_ms)
+	{
+		time_source.simulate_delay_ms(delay_ms);
+		CANNetworkManager::CANNetwork.update();
+		CANHardwareInterface::update();
+		return sent_counters();
+	}
+
 	void expect_rate_request_answered_with_100ms(std::uint16_t rate)
 	{
 		receive_rate_request(0x66, 0x65, rate);
@@ -812,6 +821,74 @@ TEST_F(HeartbeatProducerTest, HeartbeatFromOurOwnControlFunctionIsIgnored)
 
 	send_next_heartbeat();
 	EXPECT_EQ(std::vector<std::uint8_t>{ 0 }, sent_counters());
+}
+
+TEST_F(HeartbeatProducerTest, SlowUpdatesKeepTheAverageRate)
+{
+	start_sending();
+
+	for (std::uint32_t time_ms = 0; time_ms < 3000; time_ms += 30)
+	{
+		time_source.simulate_delay_ms(30);
+		CANHardwareInterface::update();
+	}
+
+	const auto counters = sent_counters();
+	EXPECT_NEAR(30, static_cast<int>(counters.size()), 1);
+	for (std::size_t i = 0; i < counters.size(); i++)
+	{
+		EXPECT_EQ(i, counters[i]) << "heartbeat " << i;
+	}
+}
+
+TEST_F(HeartbeatProducerTest, LateHeartbeatDoesNotMoveTheGrid)
+{
+	start_sending(); // The first heartbeat goes out at time S, and this returns at S + 5 ms
+
+	// update() runs 10 ms late, at S + 110 ms
+	EXPECT_EQ(std::vector<std::uint8_t>{ 0 }, counters_sent_after_ms(105));
+	// Not yet due at S + 199 ms
+	EXPECT_TRUE(counters_sent_after_ms(89).empty());
+	// Due at S + 200 ms, not 100 ms after the late heartbeat
+	EXPECT_EQ(std::vector<std::uint8_t>{ 1 }, counters_sent_after_ms(1));
+}
+
+TEST_F(HeartbeatProducerTest, PauseIsFollowedByOneHeartbeat)
+{
+	start_sending();
+
+	EXPECT_EQ(std::vector<std::uint8_t>{ 0 }, counters_sent_after_ms(5000));
+	EXPECT_TRUE(counters_sent_after_ms(99).empty());
+	EXPECT_EQ(std::vector<std::uint8_t>{ 1 }, counters_sent_after_ms(1));
+}
+
+TEST_F(HeartbeatProducerTest, FirstHeartbeatStartsTheGrid)
+{
+	// Shortly after the clock starts or rolls over, the time itself is less than two periods
+	const std::uint64_t rollover_us = (static_cast<std::uint64_t>(1) << 32) * 1000;
+	time_source.set_time_us(rollover_us + 150000);
+	CANNetworkManager::CANNetwork.update();
+
+	receive_rate_request(0x66, 0x65, 100); // Returns 5 ms after the first heartbeat
+	EXPECT_EQ(std::vector<std::uint8_t>{ 251 }, sent_counters());
+
+	EXPECT_TRUE(counters_sent_after_ms(94).empty());
+	EXPECT_EQ(std::vector<std::uint8_t>{ 0 }, counters_sent_after_ms(1));
+}
+
+TEST_F(HeartbeatProducerTest, HeartbeatThatCannotBeSentIsTriedAgain)
+{
+	start_sending(); // The first heartbeat goes out at time S, and this returns at S + 5 ms
+	const auto driver = CANHardwareInterface::get_assigned_can_channel_frame_handler(0);
+
+	driver->close(); // The hardware interface refuses frames while its driver is closed
+	EXPECT_TRUE(counters_sent_after_ms(95).empty());
+	driver->open();
+
+	// Sent by the next update, at S + 120 ms, with the counter that failed
+	EXPECT_EQ(std::vector<std::uint8_t>{ 0 }, counters_sent_after_ms(20));
+	EXPECT_TRUE(counters_sent_after_ms(79).empty());
+	EXPECT_EQ(std::vector<std::uint8_t>{ 1 }, counters_sent_after_ms(1));
 }
 
 TEST_F(HeartbeatProducerTest, ReenablingStartsFromScratch)
