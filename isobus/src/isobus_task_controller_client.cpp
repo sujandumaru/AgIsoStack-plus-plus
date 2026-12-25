@@ -2459,7 +2459,8 @@ namespace isobus
 		                                                      buffer.data(),
 		                                                      CAN_DATA_LENGTH,
 		                                                      myControlFunction,
-		                                                      nullptr);
+		                                                      nullptr,
+		                                                      CANIdentifier::CANPriority::PriorityLowest7);
 	}
 
 	void TaskControllerClient::set_common_config_items(std::uint8_t maxNumberBoomsSupported,

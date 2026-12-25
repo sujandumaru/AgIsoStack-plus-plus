@@ -2253,7 +2253,7 @@ namespace isobus
 		                                                      CAN_DATA_LENGTH,
 		                                                      myControlFunction,
 		                                                      nullptr,
-		                                                      CANIdentifier::CANPriority::Priority5);
+		                                                      CANIdentifier::CANPriority::PriorityLowest7);
 	}
 
 	bool VirtualTerminalClient::ensure_auxiliary_preferences_loaded()

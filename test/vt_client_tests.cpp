@@ -102,6 +102,10 @@ public:
 	{
 		lastVTStatusTimestamp_ms = SystemTiming::get_timestamp_ms();
 	}
+	bool test_wrapper_send_working_set_master() const
+	{
+		return send_working_set_master();
+	}
 	bool test_wrapper_send_auxiliary_maintenance() const
 	{
 		return send_auxiliary_input_maintenance();
@@ -1135,6 +1139,28 @@ TEST_F(VirtualTerminalTest, LostInputExpiresActiveAssignmentButPreservesItsPrefe
 	EXPECT_TRUE(events.empty());
 	ASSERT_EQ(1U, preferences.byName[501].size());
 	EXPECT_EQ(0x1234, preferences.byName[501][0].inputObjectID);
+}
+
+TEST_F(VirtualTerminalTest, WorkingSetMasterIsSentWithTheLowestPriority)
+{
+	VirtualCANPlugin serverVT;
+	serverVT.open();
+	CANHardwareInterface::set_number_of_can_channels(1);
+	CANHardwareInterface::assign_can_channel_frame_handler(0, std::make_shared<VirtualCANPlugin>());
+	CANHardwareInterface::start(false);
+
+	auto internalECU = test_helpers::claim_internal_control_function(0x4B, 0, time_source);
+	DerivedTestVTClient clientUnderTest(nullptr, internalECU);
+	serverVT.clear_queue();
+
+	ASSERT_TRUE(clientUnderTest.test_wrapper_send_working_set_master());
+	time_source.update_for_ms(5);
+
+	CANMessageFrame testFrame = {};
+	ASSERT_TRUE(serverVT.read_frame(testFrame));
+	EXPECT_EQ(0x1CFE0D4B, testFrame.identifier);
+
+	serverVT.close();
 }
 
 TEST_F(VirtualTerminalTest, VTStatusMessage)

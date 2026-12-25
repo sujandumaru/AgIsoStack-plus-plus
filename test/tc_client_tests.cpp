@@ -348,7 +348,7 @@ TEST_F(TaskControllerClientTest, MessageEncoding)
 
 	ASSERT_TRUE(testFrame.isExtendedFrame);
 	ASSERT_EQ(testFrame.dataLength, 8);
-	EXPECT_EQ(CANIdentifier(testFrame.identifier).get_parameter_group_number(), 0xFE0D);
+	EXPECT_EQ(0x1CFE0D84, testFrame.identifier);
 	EXPECT_EQ(testFrame.data[0], 1); // 1 Working set member by default
 
 	for (std::uint_fast8_t i = 1; i < 8; i++)
